@@ -59,30 +59,12 @@ module adder4bit(a, b, cin, S, S1);
   fullAdder fa3 (.a(a[3]), .b(b[3]), .ci(c3),  .s(S[3]), .co(S1));
 endmodule
 
-module adder4bit(a, b, cin, S, S1);
-  input [3:0] a, b;
-  input cin;
-  output S1;
-  output [3:0] S;
-
-  wire c1, c2, c3;
-
-  fullAdder fa0 (.a(a[0]), .b(b[0]), .ci(cin), .s(S[0]), .co(c1));
-  fullAdder fa1 (.a(a[1]), .b(b[1]), .ci(c1),  .s(S[1]), .co(c2));
-  fullAdder fa2 (.a(a[2]), .b(b[2]), .ci(c2),  .s(S[2]), .co(c3));
-  fullAdder fa3 (.a(a[3]), .b(b[3]), .ci(c3),  .s(S[3]), .co(S1));
-endmodule
-
 module fullAdder(a, b, ci, s, co);
   input a, b, ci;
   output s, co;
 
   assign s  = a ^ b ^ ci;
   assign co = (a & b) | (a & ci) | (b & ci);
-endmodule
-
-module part2 (SW, HEX1, HEX0);
-    
 endmodule
 
 module circuitA (v,a);
