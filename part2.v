@@ -1,6 +1,6 @@
 module part2 (SW, HEX1, HEX0);
     input [3:0] SW;
-  output [6:0] HEX1, HEX0;
+    output [0:6] HEX1, HEX0;
 
     wire greater9;
     wire [3:0] outputA, mux1output;
@@ -42,7 +42,7 @@ endmodule
 
 module seg7 (
     input  [3:0] x,
-  output [6:0] seg
+    output [0:6] seg
 );
     wire A, B, C, D;
     assign {A, B, C, D} = x;
@@ -57,6 +57,5 @@ module seg7 (
     assign seg[5] = (~A & ~B & D)
                   | (~B & C)
                   | ( C & D);
-    assign seg[6] = (~A & ~B & ~C)
-                  | ( B & C & ~D & 1'b0) | (B & C & D);
+    assign seg[6] = (~A & ~B & ~C) | (B & C & D);
 endmodule
