@@ -119,16 +119,11 @@ module seg7 (
     wire A, B, C, D;
     assign {A, B, C, D} = x;
 
-    assign seg[0] = (~A & ~B & ~C & D)
-                  | ( B & ~C & ~D);
-    assign seg[1] = (B & ~C & D)
-                  | (B & C & ~D);
+    assign seg[0] = (~A & ~B & ~C & D) | (B & ~C & ~D);
+    assign seg[1] = (B & ~C & D) | (B & C & ~D);
     assign seg[2] = ~B & C & ~D;
-    assign seg[3] = seg[0] | (B & C & D);
+    assign seg[3] = (~A & ~B & ~C & D) | (B & ~C & ~D) | (B & C & D);
     assign seg[4] = D | (B & ~C);
-    assign seg[5] = (~A & ~B & D)
-                  | (~B & C)
-                  | ( C & D);
-    assign seg[6] = (~A & ~B & ~C)
-                  | ( B & C & ~D);
+    assign seg[5] = (~A & ~B & D) | (~B & C) | (C & D);
+    assign seg[6] = (~A & ~B & ~C) | (B & C & D);
 endmodule
