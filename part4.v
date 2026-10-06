@@ -130,5 +130,5 @@ module seg7 (
                   | (~B & C)
                   | ( C & D);
     assign seg[6] = (~A & ~B & ~C)
-                  | ( B & C & ~D & 1'b0) | (B & C & D);
+                  | ( B & C & ~D);
 endmodule
