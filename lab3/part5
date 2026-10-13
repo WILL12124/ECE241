@@ -1,0 +1,86 @@
+module part5 (SW, KEY, HEX5, HEX4, HEX3, HEX2, HEX1, HEX0, LEDR);
+    input [7:0] SW;
+    input [1:0] KEY;
+    output [6:0] HEX5, HEX4, HEX3, HEX2, HEX1, HEX0;
+    output [9:0] LEDR;
+
+    reg [7:0] A; //"reg" is used when var is assigned in "always"
+    wire [7:0] S;
+    wire cout;
+
+    // store and release A. note: posedge and negedge triggered only
+    always @(posedge KEY[1] or negedge KEY[0]) begin
+        if (!KEY[0])
+            A = 0;  //note: "<=" is nonblocking assignment, update together at the end of the block.
+        else 
+            A = SW;
+    end
+
+    // adder, note: {} put cout at the MSB combining with S
+    assign {cout, S} = A + SW;
+
+    assign LEDR[0] = cout;
+    assign LEDR[9:1] = 0;
+
+    // displays
+    hex_decoder h5 (S[7:4],  HEX5);
+    hex_decoder h4 (S[3:0],  HEX4);
+    hex_decoder h3 (A[7:4],  HEX3);
+    hex_decoder h2 (A[3:0],  HEX2);
+    hex_decoder h1 (SW[7:4], HEX1);
+    hex_decoder h0 (SW[3:0], HEX0);
+endmodule
+
+
+module hex_decoder (c, display);
+    input [3:0] c;
+    output [6:0] display;
+
+    assign display[0] = (~c[3] & ~c[2] & ~c[1] &  c[0]) | (~c[3] &  c[2] & ~c[1] & ~c[0])
+                      | ( c[3] & ~c[2] &  c[1] &  c[0]) | ( c[3] &  c[2] & ~c[1] &  c[0]);
+
+    assign display[1] = ( c[2] &  c[1] & ~c[0]) | ( c[3] &  c[1] &  c[0])
+                      | ( c[3] &  c[2] & ~c[0]) | (~c[3] &  c[2] & ~c[1] &  c[0]);
+
+    assign display[2] = (~c[3] & ~c[2] &  c[1] & ~c[0]) | ( c[3] &  c[2] & ~c[0])
+                      | ( c[3] &  c[2] &  c[1]);
+
+    assign display[3] = (~c[3] & ~c[2] & ~c[1] &  c[0]) | (~c[3] &  c[2] & ~c[1] & ~c[0])
+                      | ( c[2] &  c[1] &  c[0])         | ( c[3] & ~c[2] &  c[1] & ~c[0]);
+
+    assign display[4] = (~c[3] &  c[0]) | (~c[3] &  c[2] & ~c[1]) | (~c[2] & ~c[1] &  c[0]);
+
+    assign display[5] = (~c[3] & ~c[2] &  c[0]) | (~c[3] & ~c[2] &  c[1])
+                      | (~c[3] &  c[1] &  c[0]) | ( c[3] &  c[2] & ~c[1] &  c[0]);
+
+    assign display[6] = (~c[3] & ~c[2] & ~c[1]) | (~c[3] &  c[2] &  c[1] &  c[0])
+                      | ( c[3] &  c[2] & ~c[1] & ~c[0]);
+endmodule
+
+/*
+module hex_decoder (c, display);
+    input [3:0] c;
+    output reg [6:0] display;
+ 
+    always @(*) begin
+        case (c)
+            4'h0: display = 7'b1000000;
+            4'h1: display = 7'b1111001;
+            4'h2: display = 7'b0100100;
+            4'h3: display = 7'b0110000;
+            4'h4: display = 7'b0011001;
+            4'h5: display = 7'b0010010;
+            4'h6: display = 7'b0000010;
+            4'h7: display = 7'b1111000;
+            4'h8: display = 7'b0000000;
+            4'h9: display = 7'b0010000;
+            4'hA: display = 7'b0001000;
+            4'hB: display = 7'b0000011;
+            4'hC: display = 7'b1000110;
+            4'hD: display = 7'b0100001;
+            4'hE: display = 7'b0000110;
+            4'hF: display = 7'b0001110;
+        endcase
+    end
+endmodule
+*/
