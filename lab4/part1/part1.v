@@ -6,12 +6,12 @@ module part1 (SW, KEY, HEX1, HEX0);
     input  [0:0] KEY;
     output [6:0] HEX1, HEX0;
 
-    wire [7:0] Q;
+    wire [7:0] Count;
 
-    counter8 c0 (.Enable(SW[1]), .Clock(KEY[0]), .Clear_n(SW[0]), .Q(Q));
+    counter8 c0 (.Enable(SW[1]), .Clock(KEY[0]), .Clear_n(SW[0]), .Q(Count));
 
-    hex_decoder h1 (Q[7:4], HEX1);
-    hex_decoder h0 (Q[3:0], HEX0);
+    hex_decoder h1 (Count[7:4], HEX1);
+    hex_decoder h0 (Count[3:0], HEX0);
 endmodule
 
 // 8-bit counter: T input of each stage = Enable AND all lower Q bits

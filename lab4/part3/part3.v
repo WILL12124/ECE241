@@ -7,14 +7,24 @@ module part3 (KEY, CLOCK_50, HEX0);
     output [6:0] HEX0;
 
     // 50 MHz -> 50,000,000 cycles per second (needs 26 bits).
-    // Override MAX with a small value for ModelSim / DESim.
+    // FOR SIMULATION: change MAX to a small value (e.g. 2 for ModelSim, which
+    // only runs 20 clock cycles), then change it back before compiling in Quartus.
     parameter MAX = 26'd50_000_000;
 
-    wire       reset = ~KEY[0];
-    wire       enable;
-    reg  [3:0] digit;
+    wire        reset = ~KEY[0];
+    wire        enable;
+    reg  [25:0] slow_count;   // large counter in Figure 2
+    reg  [3:0]  digit;        // modulo-ten counter in Figure 2
 
-    rate_divider #(.MAX(MAX)) rd (.Clock(CLOCK_50), .Reset(reset), .Enable(enable));
+    // large counter: one-cycle enable pulse every MAX clock cycles
+    assign enable = (slow_count == MAX - 1);
+
+    always @(posedge CLOCK_50) begin
+        if (reset || enable)
+            slow_count <= 26'd0;
+        else
+            slow_count <= slow_count + 1;
+    end
 
     // 4-bit modulo-ten counter, advances only when enable pulses
     always @(posedge CLOCK_50) begin
@@ -29,24 +39,6 @@ module part3 (KEY, CLOCK_50, HEX0);
     end
 
     hex_decoder h0 (digit, HEX0);
-endmodule
-
-// Large counter: produces a one-cycle Enable pulse every MAX clock cycles
-module rate_divider (Clock, Reset, Enable);
-    parameter MAX = 26'd50_000_000;
-    input  Clock, Reset;
-    output Enable;
-
-    reg [25:0] count;
-
-    assign Enable = (count == MAX - 1);
-
-    always @(posedge Clock) begin
-        if (Reset || Enable)
-            count <= 26'd0;
-        else
-            count <= count + 1;
-    end
 endmodule
 
 // 7-segment decoder, active-low, segment 0 = a ... segment 6 = g

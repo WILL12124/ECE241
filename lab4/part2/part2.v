@@ -1,4 +1,4 @@
-// Lab 4 Part II: 16-bit counter using Q <= Q + 1
+// Lab 4 Part II: 16-bit counter using Count <= Count + 1 (Q <= Q + 1 in the handout)
 // KEY[0] = Clock, SW[1] = Enable, SW[0] = Clear (active-low, synchronous)
 // HEX3-0 show the count in hexadecimal
 module part2 (SW, KEY, HEX3, HEX2, HEX1, HEX0);
@@ -6,19 +6,19 @@ module part2 (SW, KEY, HEX3, HEX2, HEX1, HEX0);
     input  [0:0] KEY;
     output [6:0] HEX3, HEX2, HEX1, HEX0;
 
-    reg [15:0] Q;
+    reg [15:0] Count;
 
     always @(posedge KEY[0]) begin
         if (!SW[0])
-            Q <= 16'd0;
+            Count <= 16'd0;
         else if (SW[1])
-            Q <= Q + 1;
+            Count <= Count + 1;
     end
 
-    hex_decoder h3 (Q[15:12], HEX3);
-    hex_decoder h2 (Q[11:8],  HEX2);
-    hex_decoder h1 (Q[7:4],   HEX1);
-    hex_decoder h0 (Q[3:0],   HEX0);
+    hex_decoder h3 (Count[15:12], HEX3);
+    hex_decoder h2 (Count[11:8],  HEX2);
+    hex_decoder h1 (Count[7:4],   HEX1);
+    hex_decoder h0 (Count[3:0],   HEX0);
 endmodule
 
 // 7-segment decoder, active-low, segment 0 = a ... segment 6 = g
