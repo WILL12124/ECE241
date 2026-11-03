@@ -13,8 +13,6 @@ module part4 (KEY, CLOCK_50, HEX5, HEX4, HEX3, HEX2, HEX1, HEX0);
     input  CLOCK_50;
     output [6:0] HEX5, HEX4, HEX3, HEX2, HEX1, HEX0;
 
-    parameter MAX = 26'd50_000_000;   // override with a small value for simulation
-
     // 2-bit character codes: 0 = d, 1 = E, 2 = 1, 3 = blank
 
     wire reset = ~KEY[0];
@@ -23,7 +21,7 @@ module part4 (KEY, CLOCK_50, HEX5, HEX4, HEX3, HEX2, HEX1, HEX0);
     // c5..c0 hold the character shown on HEX5..HEX0; rotate left once per second
     reg [1:0] c5, c4, c3, c2, c1, c0;
 
-    rate_divider #(.MAX(MAX)) rd (.Clock(CLOCK_50), .Reset(reset), .Enable(enable));
+    rate_divider rd (.Clock(CLOCK_50), .Reset(reset), .Enable(enable));
 
     always @(posedge CLOCK_50) begin
         if (reset) begin
