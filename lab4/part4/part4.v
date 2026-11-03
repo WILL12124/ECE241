@@ -15,11 +15,7 @@ module part4 (KEY, CLOCK_50, HEX5, HEX4, HEX3, HEX2, HEX1, HEX0);
 
     parameter MAX = 26'd50_000_000;   // override with a small value for simulation
 
-    // 2-bit character codes
-    localparam CH_D     = 2'd0,
-               CH_E     = 2'd1,
-               CH_1     = 2'd2,
-               CH_BLANK = 2'd3;
+    // 2-bit character codes: 0 = d, 1 = E, 2 = 1, 3 = blank
 
     wire reset = ~KEY[0];
     wire enable;
@@ -31,8 +27,8 @@ module part4 (KEY, CLOCK_50, HEX5, HEX4, HEX3, HEX2, HEX1, HEX0);
 
     always @(posedge CLOCK_50) begin
         if (reset) begin
-            c5 <= CH_BLANK; c4 <= CH_BLANK; c3 <= CH_BLANK;
-            c2 <= CH_D;     c1 <= CH_E;     c0 <= CH_1;
+            c5 <= 2'd3; c4 <= 2'd3; c3 <= 2'd3;   // blank blank blank
+            c2 <= 2'd0; c1 <= 2'd1; c0 <= 2'd2;   // d     E     1
         end
         else if (enable) begin
             c5 <= c4; c4 <= c3; c3 <= c2;

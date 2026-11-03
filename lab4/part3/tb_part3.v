@@ -2,7 +2,7 @@
 // Testbench for Lab 4 Part III (digit flipper)
 // MAX is reduced to 8 so each digit lasts 8 clock cycles instead of 50,000,000.
 module tb_part3;
-    localparam MAX = 8;
+    parameter MAX = 8;
 
     reg  [0:0] KEY;
     reg        CLOCK_50;

@@ -2,13 +2,13 @@
 // Testbench for Lab 4 Part IV (scrolling "dE1")
 // MAX is reduced to 4 so each step lasts 4 clock cycles instead of 50,000,000.
 module tb_part4;
-    localparam MAX = 4;
+    parameter MAX = 4;
 
     reg  [0:0] KEY;
     reg        CLOCK_50;
     wire [6:0] HEX5, HEX4, HEX3, HEX2, HEX1, HEX0;
 
-    localparam [6:0] D = 7'b0100001, E = 7'b0000110, ONE = 7'b1111001, B = 7'b1111111;
+    parameter [6:0] D = 7'b0100001, E = 7'b0000110, ONE = 7'b1111001, B = 7'b1111111;
 
     integer errors = 0;
     integer s, k;
