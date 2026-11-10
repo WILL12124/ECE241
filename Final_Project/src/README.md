@@ -1,4 +1,4 @@
-# rtl/
+# src/
 
 设计文件。负责人见 [docs/manual.md](../docs/manual.md) §6。
 
