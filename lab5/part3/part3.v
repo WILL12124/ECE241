@@ -1,111 +1,110 @@
-// Part III: Morse transmitter for A through H.
+// Part III: based on the Lab5 Preparation diagrams.
 module part3 (SW, CLOCK_50, KEY, LEDR);
-    input CLOCK_50;
     input [2:0] SW;
+    input CLOCK_50;
     input [1:0] KEY;
     output [9:0] LEDR;
 
-    // 50,000,000 clocks per second: 25,000,000 clocks = 0.5 s.
-    // Override this with a small value in a simulation testbench.
-    parameter HALF_SECOND_CYCLES = 25000000;
+    // Teacher's simulation: 3. Real board: 25000000.
+    parameter HALF_SECOND_CYCLES = 3;
+    parameter A = 3'd0, B = 3'd1, C = 3'd2,
+              DOT = 3'd3, DASH1 = 3'd4,
+              DASH2 = 3'd5, DASH3 = 3'd6, GAP = 3'd7;
 
-    parameter IDLE = 2'd0, PULSE = 2'd1, GAP = 2'd2;
-    reg [1:0] y_Q;
-    reg [31:0] timer;
-    reg [1:0] units_left;
-    reg [3:0] code;
-    reg [2:0] symbols_left;
-    reg [3:0] selected_code;
-    reg [2:0] selected_length;
-    reg previous_key1;
-    wire go;
-    wire half_sec_enable;
+    reg [2:0] y_Q, Y_D;
+    reg [3:0] letter_code, code;
+    reg [2:0] letter_length, count;
+    reg [24:0] timer;
+    wire go, half_sec_enable;
+    wire signalL, signalE, b0, z;
 
-    // Waveform signals used by the supplied wave.do file.
-    assign go = ~KEY[1]; // high while KEY1 is pressed
+    assign go = !KEY[1];
+    assign b0 = code[0];
+    assign z = (count == 0);
     assign half_sec_enable = (timer == HALF_SECOND_CYCLES - 1);
+    assign signalL = (y_Q == B);
+    assign signalE = half_sec_enable &&
+                     ((y_Q == DOT) || (y_Q == DASH3));
 
-    // Read the code from left to right. 0 = dot, 1 = dash.
-    // Unused bits at the right are ignored using selected_length.
+    // The first symbol is bit 0, as in the preparation diagram.
+    // 0 = dot, 1 = dash. Unused bits are ignored.
     always @(*) begin
-        case (SW[2:0])
-            3'b000: begin selected_code = 4'b0100; selected_length = 2; end // A .-
-            3'b001: begin selected_code = 4'b1000; selected_length = 4; end // B -...
-            3'b010: begin selected_code = 4'b1010; selected_length = 4; end // C -.-.
-            3'b011: begin selected_code = 4'b1000; selected_length = 3; end // D -..
-            3'b100: begin selected_code = 4'b0000; selected_length = 1; end // E .
-            3'b101: begin selected_code = 4'b0010; selected_length = 4; end // F ..-.
-            3'b110: begin selected_code = 4'b1100; selected_length = 3; end // G --.
-            3'b111: begin selected_code = 4'b0000; selected_length = 4; end // H ....
-            default: begin selected_code = 4'b0000; selected_length = 1; end
+        case (SW)
+            3'b000: begin letter_code = 4'b0010; letter_length = 2; end // A .-
+            3'b001: begin letter_code = 4'b0001; letter_length = 4; end // B -...
+            3'b010: begin letter_code = 4'b0101; letter_length = 4; end // C -.-.
+            3'b011: begin letter_code = 4'b0001; letter_length = 3; end // D -..
+            3'b100: begin letter_code = 4'b0000; letter_length = 1; end // E .
+            3'b101: begin letter_code = 4'b0100; letter_length = 4; end // F ..-.
+            3'b110: begin letter_code = 4'b0011; letter_length = 3; end // G --.
+            3'b111: begin letter_code = 4'b0000; letter_length = 4; end // H ....
+            default: begin letter_code = 4'b0000; letter_length = 1; end
         endcase
     end
 
+    // FSM next-state table.
+    always @(*) begin: state_table
+        Y_D = y_Q;
+        case (y_Q)
+            A: if (go) Y_D = B;
+            B: Y_D = C;
+            C: if (half_sec_enable) begin
+                   if (!b0) Y_D = DOT;
+                   else     Y_D = DASH1;
+               end
+            DOT: if (half_sec_enable) begin
+                     if (count == 1) Y_D = A;
+                     else            Y_D = GAP;
+                 end
+            DASH1: if (half_sec_enable) Y_D = DASH2;
+            DASH2: if (half_sec_enable) Y_D = DASH3;
+            DASH3: if (half_sec_enable) begin
+                       if (count == 1) Y_D = A;
+                       else            Y_D = GAP;
+                   end
+            GAP: if (half_sec_enable) begin
+                     if (z)        Y_D = A;
+                     else if (!b0) Y_D = DOT;
+                     else          Y_D = DASH1;
+                 end
+            default: Y_D = A;
+        endcase
+    end
+
+    always @(posedge CLOCK_50) begin: state_FFs
+        if (!KEY[0]) y_Q <= A;
+        else         y_Q <= Y_D;
+    end
+
+    // Parallel-load shift register and symbol down-counter.
     always @(posedge CLOCK_50) begin
-        if (KEY[0] == 1'b0) begin
-            y_Q <= IDLE;
-            timer <= 0;
-            units_left <= 0;
+        if (!KEY[0]) begin
             code <= 0;
-            symbols_left <= 0;
-            previous_key1 <= 1'b1;
+            count <= 0;
         end
-        else begin
-            previous_key1 <= KEY[1];
-            case (y_Q)
-                IDLE: begin
-                    timer <= 0;
-                    // Start once on a press, since the buttons are active-low.
-                    if (previous_key1 == 1'b1 && go == 1'b1) begin
-                        code <= selected_code;
-                        symbols_left <= selected_length;
-                        if (selected_code[3] == 1'b1)
-                            units_left <= 3; // dash: three half seconds
-                        else
-                            units_left <= 1; // dot: one half second
-                        y_Q <= PULSE;
-                    end
-                end
-
-                PULSE: begin
-                    if (half_sec_enable) begin
-                        timer <= 0;
-                        if (units_left > 1)
-                            units_left <= units_left - 1'b1;
-                        else if (symbols_left == 1)
-                            y_Q <= IDLE;
-                        else begin
-                            code <= {code[2:0], 1'b0};
-                            symbols_left <= symbols_left - 1'b1;
-                            y_Q <= GAP;
-                        end
-                    end
-                    else
-                        timer <= timer + 1'b1;
-                end
-
-                GAP: begin
-                    // Keep the LED off for 0.5 s between symbols.
-                    if (half_sec_enable) begin
-                        timer <= 0;
-                        if (code[3] == 1'b1)
-                            units_left <= 3;
-                        else
-                            units_left <= 1;
-                        y_Q <= PULSE;
-                    end
-                    else
-                        timer <= timer + 1'b1;
-                end
-
-                default: begin
-                    y_Q <= IDLE;
-                    timer <= 0;
-                end
-            endcase
+        else if (signalL) begin
+            code <= letter_code;
+            count <= letter_length;
+        end
+        else if (signalE) begin
+            code <= {1'b0, code[3:1]};
+            count <= count - 1'b1;
         end
     end
 
-    assign LEDR[0] = (y_Q == PULSE);
+    // One clock-cycle enable pulse every half-second while sending.
+    always @(posedge CLOCK_50) begin
+        if (!KEY[0])
+            timer <= 0;
+        else if (y_Q == A || signalL)
+            timer <= 0;
+        else if (half_sec_enable)
+            timer <= 0;
+        else
+            timer <= timer + 1'b1;
+    end
+
+    assign LEDR[0] = (y_Q == DOT) || (y_Q == DASH1) ||
+                     (y_Q == DASH2) || (y_Q == DASH3);
     assign LEDR[9:1] = 9'b000000000;
 endmodule
