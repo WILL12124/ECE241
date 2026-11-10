@@ -1,4 +1,3 @@
-// All modules are in this file. Compile part3.v as usual.
 module part3 (SW, CLOCK_50, KEY, LEDR);
     input [2:0] SW;
     input CLOCK_50;
@@ -55,14 +54,12 @@ module part3 (SW, CLOCK_50, KEY, LEDR);
 endmodule
 
 
-// Module 1: select a letter's code and number of symbols.
+// Module 1: select a letter and its length
 module morse_letter_select (SW, code, length);
     input [2:0] SW;
     output reg [3:0] code;
     output reg [2:0] length;
 
-    // The first symbol is bit 0, as in the preparation diagram.
-    // 0 = dot, 1 = dash. Unused bits are ignored.
     always @(*) begin
         case (SW)
             3'b000: begin code = 4'b0010; length = 2; end // A .-
@@ -80,7 +77,7 @@ module morse_letter_select (SW, code, length);
 endmodule
 
 
-// Module 2: FSM controlling the transmitter.
+// Module 2: FSM 
 module morse_control (CLOCK_50, resetn, go, half_sec_enable,
                       b0, z, last_symbol, y_Q, signalL, signalE, light);
     input CLOCK_50, resetn, go, half_sec_enable;
@@ -91,17 +88,17 @@ module morse_control (CLOCK_50, resetn, go, half_sec_enable,
 
     parameter A = 3'd0, B = 3'd1, C = 3'd2,
               DOT = 3'd3, DASH1 = 3'd4,
-              DASH2 = 3'd5, DASH3 = 3'd6, GAP = 3'd7;
+              DASH2 = 3'd5, DASH3 = 3'd6, GAP = 3'd7; // the letter here is the state in the FSM not the actual letter
 
-    assign signalL = (y_Q == B);
+    assign signalL = (y_Q == B); // L is on when current state is at B
     assign signalE = half_sec_enable &&
-                     ((y_Q == DOT) || (y_Q == DASH3));
+        ((y_Q == DOT) || (y_Q == DASH3));// E is on when current state is at dot or the end of dash 3 so we need to call the shift register to read the next signal
     assign light = (y_Q == DOT) || (y_Q == DASH1) ||
-                   (y_Q == DASH2) || (y_Q == DASH3);
+        (y_Q == DASH2) || (y_Q == DASH3);// the LEDR goes on everytime either dot or one of the three dashes
 
     // FSM next-state table.
     always @(*) begin
-        Y_D = y_Q;
+        Y_D = y_Q;// stays in the current state
         case (y_Q)
             A: if (go) Y_D = B;
             B: Y_D = C;
@@ -110,7 +107,7 @@ module morse_control (CLOCK_50, resetn, go, half_sec_enable,
                    else     Y_D = DASH1;
                end
             DOT: if (half_sec_enable) begin
-                     if (last_symbol) Y_D = A;
+                if (last_symbol) Y_D = A;// check if the current signal it sent is the last one
                      else            Y_D = GAP;
                  end
             DASH1: if (half_sec_enable) Y_D = DASH2;
@@ -128,16 +125,16 @@ module morse_control (CLOCK_50, resetn, go, half_sec_enable,
         endcase
     end
 
-    always @(posedge CLOCK_50) begin: state_FFs
+    always @(posedge CLOCK_50) begin 
         if (!resetn) y_Q <= A;
-        else         y_Q <= Y_D;
+        else         y_Q <= Y_D; // goes down to the next state
     end
 
 endmodule
 
 
-// Module 3: store the symbols and shift the next symbol into bit 0.
-module morse_shift_register (CLOCK_50, resetn, load, enable, data, code);
+// Module 3: store the symbols and shifting signal to right by 1
+module morse_shift_register (CLOCK_50, resetn, load, enable, data, code); 
     input CLOCK_50, resetn, load, enable;
     input [3:0] data;
     output reg [3:0] code;
@@ -146,9 +143,9 @@ module morse_shift_register (CLOCK_50, resetn, load, enable, data, code);
         if (!resetn)
             code <= 0;
         else if (load)
-            code <= data;
+            code <= data; // if load is 1, we read the data but the other module will only read the first signal
         else if (enable)
-            code <= {1'b0, code[3:1]};
+            code <= {1'b0, code[3:1]}; // shift signal right by 1 and set the last to be 0
     end
 endmodule
 
@@ -160,12 +157,12 @@ module morse_length_counter (CLOCK_50, resetn, load, enable, data, count);
     output reg [2:0] count;
 
     always @(posedge CLOCK_50) begin
-        if (!resetn)
+        if (!resetn)// active low reset
             count <= 0;
         else if (load)
-            count <= data;
+            count <= data; // reads the letter length when it is at state B -> start (go -> KEY[1] == 1)
         else if (enable)
-            count <= count - 1'b1;
+            count <= count - 1'b1; // everytime the enable -> after the FSM reads teh signal and produce the correspondin output signal
     end
 endmodule
 
@@ -178,20 +175,20 @@ module morse_timer (CLOCK_50, resetn, clear, half_sec_enable);
     reg [24:0] timer;
 
     always @(*) begin
-        if (timer == HALF_SECOND_CYCLES - 1)
-            half_sec_enable = 1'b1;
+        if (timer == HALF_SECOND_CYCLES - 1) // if the it reach the requested time of dot/ dash
+            half_sec_enable = 1'b1; // half_sec_enable is on
         else
             half_sec_enable = 1'b0;
     end
 
     always @(posedge CLOCK_50) begin
         if (!resetn)
-            timer <= 0;
+            timer <= 0; // if reset is on reset the timer
         else if (clear)
-            timer <= 0;
+            timer <= 0; // since the timer is keep counting the half sec, so at the statrt of producing the letter we need to reset the timer
         else if (half_sec_enable)
             timer <= 0;
         else
-            timer <= timer + 1'b1;
+            timer <= timer + 1'b1;// timer
     end
 endmodule
