@@ -1,1 +1,29 @@
 .DS_Store
+
+# Quartus
+db/
+incremental_db/
+output_files/
+simulation/
+greybox_tmp/
+*.qws
+*.bak
+*.rpt
+*.summary
+*.smsg
+*.done
+*.pin
+*.jdi
+*.sld
+c5_pin_model_dump.txt
+
+# ModelSim / Questa
+work/
+*.wlf
+transcript
+modelsim.ini
+*.vstf
+wlf*
+
+# Python
+__pycache__/
