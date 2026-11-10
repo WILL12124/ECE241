@@ -44,7 +44,7 @@ module part3 (SW, CLOCK_50, KEY, LEDR);
         .data(letter_length), .count(count)
     );
 
-    morse_timer #(.HALF_SECOND_CYCLES(HALF_SECOND_CYCLES)) U_timer (
+    morse_timer U_timer (
         .CLOCK_50(CLOCK_50), .resetn(resetn),
         .clear(timer_clear), .half_sec_enable(half_sec_enable)
     );
