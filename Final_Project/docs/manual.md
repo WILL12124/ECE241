@@ -1,7 +1,7 @@
 # Graph War — Project Design Manual
 
 ECE241 Final Project · Team：**Tony Zuo**（display & input）· **William Li**（math & game logic）
-Version 0.3 · 2026-11-11 · 状态：M1 的设计已冻结，未决事项见 §11，修订记录见文末
+Version 0.3.1 · 2026-11-11 · 状态：M1 的设计已冻结，未决事项见 §11，修订记录见文末
 
 > 这份 manual 是团队内部的 design spec。它规定每个 module **做什么**，以及 module 之间**如何连接**（port、编码、时序、FSM state、test case），让我们两个人可以并行开发，集成时不出意外。这里**故意不放完整的 Verilog**：按照课程的 AI policy，所有代码必须由我们自己编写，并且自己能讲清楚。见 §12。
 
@@ -70,7 +70,7 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 |---|---|---|---|
 | D1 | 函数形式 | 目前是 `y = a'·t² + b'·t`；datapath 按 `+ c'·t³` 设计 | Forward difference 只需要 adder。多一个三阶差分寄存器几乎没有成本，以后加 cubic 只是小改动（§10） |
 | D2 | Evaluator 接口 | Evaluator 和 curve walker 是**两个独立的 module**，通过 `init/step/y_int` 约定连接 | 以后的 `func_eval_sin` 可以直接替换进来，不用改 walker（§10） |
-| D3 | 分辨率 | **320×240，9-bit colour**（每个通道 3 bit） | 曲线更细腻；frame buffer = 76,800 × 9 = 691 Kbit，约占片上 M10K 的 17% |
+| D3 | 分辨率 | **320×240，9-bit colour**（每个通道 3 bit）；**已确认 `vga_adapter` 支持（2026-11-11）** | 曲线更细腻；frame buffer = 76,800 × 9 = 691 Kbit，约占片上 M10K 的 17% |
 | D4 | 系数范围 | 有符号十进制 **−999…+999**（11-bit two's complement） | 3 位数字足够精细地瞄准（在远端每改 1 单位约移动 1–2 px，§5.3） |
 | D5 | Fixed point | 40-bit signed，**24 位小数**（Q15.24） | t²、t 以及（以后的）t³ 项共用一种格式；曲线在屏幕上时不会溢出 |
 | D6 | 障碍物 | 3 个固定矩形，用组合逻辑 `obstacle_map` 实现 | 简单，测试结果确定；ROM 地图作为 stretch goal |
@@ -391,7 +391,7 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 | `HEX5..HEX0`, `LEDR[9:0]` | 见 §6.9 |
 | `VGA_R/G/B[7:0]`, `VGA_HS`, `VGA_VS`, `VGA_BLANK_N`, `VGA_SYNC_N`, `VGA_CLK` | `vga_adapter` |
 
-`vga_adapter` 参数：`RESOLUTION = "320x240"`，`MONOCHROME = "FALSE"`，`BITS_PER_COLOUR_CHANNEL = 3`，`BACKGROUND_IMAGE` = 一个全黑的 320×240 `.mif`。**这些名称要对照 2026 版 adapter 文档确认（§11）。**
+`vga_adapter` 参数：`RESOLUTION = "320x240"`，`MONOCHROME = "FALSE"`，`BITS_PER_COLOUR_CHANNEL = 3`，`BACKGROUND_IMAGE` = 一个全黑的 320×240 `.mif`。320×240、9-bit colour 已确认支持（2026-11-11）。参数名和 port 名以课程实际提供的 adapter 文件为准。
 
 ---
 
@@ -453,7 +453,7 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 
 | 风险 / 未决事项 | 应对 | 负责人 |
 |---|---|---|
-| 2026 版 `vga_adapter` 的参数名或 port 名可能不同，或者不支持 320×240 × 9-bit | 第 8 周查看课程的 VGA Adapter 页面；如果不支持，退回 160×120（`params.vh` 里的几何常量减半，坐标位宽各减 1） | Tony |
+| ~~2026 版 `vga_adapter` 不支持 320×240 × 9-bit~~ | **已关闭（2026-11-11）：已确认支持** | Tony |
 | 320×240 的背景 `.mif` | 用脚本生成全 0 的 `.mif`，或者用 adapter 自带的默认文件 | Tony |
 | 演示当天键盘不可靠 | Debug mode（SW + KEY）可以完全替代 | Tony |
 | 集成太晚 | 每周 build-up；milestone 版本打 tag | 两人 |
@@ -462,7 +462,7 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 | `m1_ctrl` 的负责人还没定 | 团队商量；建议 Will（§8） | 两人 |
 | 很多发未命中后，屏幕上的曲线会比较乱（D11） | 每次命中都会重画清屏；如果演示时觉得太乱，可以改成每 N 发清一次 | Will |
 
-**最优先的未决事项：** 320×240、9-bit 颜色在 `vga_adapter` **和 DESim** 上都要实际试一次（上表第一行）。这是所有显示工作的前提。
+`vga_adapter` 支持 320×240、9-bit 颜色已经确认（2026-11-11）。DESim 上是否也能以这个设置运行还没有记录；如果已经试过，可以删掉这一句。
 
 需要和 TA 确认的事项：只用 HEX 显示信息（决定 D8，相对 proposal 的改动）是否可以；M1 用 SW 系数加 `m1_ctrl` 演示是否可以接受。
 
@@ -566,3 +566,4 @@ python3 tools/golden.py shoot -a -161 -b 91 --y1 150 --y2 150 --nofill
 | 0.1 | 2026-11-06 | 初版（英文） |
 | 0.2 | 2026-11-09 | 改为中文描述，术语保持英文 |
 | 0.3 | 2026-11-11 | 根据审阅修改：`mux_sel` 改为按 state 译码的电平，`scene_drawer` 在 `start` 时锁存 `mode`，新增 `S_WAIT_OVER`（§6.11）；`eval_init`/`eval_step` 规定为组合输出，`ny` 改为 wire（§4.1、§6.2）；补充 signed 运算规则，`y_int = Y[39:24]`，`m` 用 14 bit（§4.1、§5.2、§6.7）；`ps2_decoder` 的 `BREAK` 一律回到 `NORMAL`（§6.6）；新增 D11 未命中曲线留在屏幕上、D12 自己方块内不画；`FILL` 改在双人循环之后做（D9、§8）；新增 M1 临时控制 `m1_ctrl`（§8）；golden model 加 `fill` 开关，附录 B 数字按 D12 重算 |
+| 0.3.1 | 2026-11-11 | 确认 `vga_adapter` 支持 320×240、9-bit colour，关闭 §11 对应风险（D3、§7、§11） |
