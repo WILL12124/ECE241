@@ -27,12 +27,13 @@ localparam NUM_PIXELS    = SCREEN_W * SCREEN_H;  // [derived] 76,800，scene_dra
 // ---------------------------------------------------------------- colour (§4.3)
 // colour[8:0] = {R[2:0], G[2:0], B[2:0]}
 localparam COLOUR_W      = 9;            // [manual] BITS_PER_COLOUR_CHANNEL = 3
-localparam [COLOUR_W-1:0] C_BG     = 9'b000_000_000;  // [manual] 背景（黑）
-localparam [COLOUR_W-1:0] C_P1     = 9'b000_000_111;  // [manual] P1 方块（蓝）
-localparam [COLOUR_W-1:0] C_P2     = 9'b111_000_000;  // [manual] P2 方块（红）
-localparam [COLOUR_W-1:0] C_OBS    = 9'b100_100_100;  // [manual] 障碍物（灰）
-localparam [COLOUR_W-1:0] C_CURVE1 = 9'b000_111_111;  // [manual] P1 曲线（青）
-localparam [COLOUR_W-1:0] C_CURVE2 = 9'b111_111_000;  // [manual] P2 曲线（黄）
+// 配色方案：夜空（2026-11-11 选定，替换 manual §4.3 的初版配色）
+localparam [COLOUR_W-1:0] C_BG     = 9'b000_000_001;  // 背景（深夜蓝）
+localparam [COLOUR_W-1:0] C_P1     = 9'b001_101_111;  // P1 方块（天蓝）
+localparam [COLOUR_W-1:0] C_P2     = 9'b111_011_010;  // P2 方块（珊瑚）
+localparam [COLOUR_W-1:0] C_OBS    = 9'b010_010_011;  // 障碍物（石板灰）
+localparam [COLOUR_W-1:0] C_CURVE1 = 9'b100_111_111;  // P1 曲线（浅青）
+localparam [COLOUR_W-1:0] C_CURVE2 = 9'b111_110_011;  // P2 曲线（杏黄）
 
 // ---------------------------------------------------------------- players (§4.4, §6.5)
 localparam P1X           = 16;           // [manual] P1 方块中心 x
