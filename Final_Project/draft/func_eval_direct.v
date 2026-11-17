@@ -1,5 +1,6 @@
 // 测试用：不用 forward difference，每一列直接算 Y = C*x^3 + A*x^2 + B*x
 // 接口和 func_eval_poly 一样，可以直接替换进去对比
+// 不依赖 params.vh，单独加这一个 .v 就能编译
 // 在 Quartus 里把 func_eval_direct_top 设为 top-level，加上 func_eval_direct.sdc，
 // 编译后看 Timing Analyzer 的 setup slack 是否为负（负 = 50 MHz 跑不了）
 module func_eval_direct
@@ -9,7 +10,12 @@ module func_eval_direct
     input  signed [10:0] a, b, c,
     output signed [15:0] y_int
 );
-    `include "params.vh"
+    // 从 params.vh 抄过来的，这样这个文件可以独立编译，不需要 include 路径
+    localparam ACC_W   = 40;   // Q15.24
+    localparam FRAC    = 24;
+    localparam A_SHIFT = 8;
+    localparam B_SHIFT = 17;
+    localparam C_SHIFT = 0;
 
     reg  [9:0] x;   // 当前列 0..319（eval_step 之后为 x+1）
     reg  signed [ACC_W-1:0] Y;
