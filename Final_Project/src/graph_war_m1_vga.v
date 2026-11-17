@@ -13,6 +13,7 @@ module graph_war_m1_vga (
     wire [8:0] x, colour;
     wire [7:0] y;
     wire plot;
+    
     func_eval_poly evaluator (
         .clk(CLOCK_50), .resetn(resetn), .eval_init(eval_init), .eval_step(eval_step), 
         .a(a), .b(b), .c(c), .y_int(y_int)
