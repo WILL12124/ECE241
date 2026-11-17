@@ -7,10 +7,16 @@ module graph_war_m1_vga (
     input [8:0] px, input [7:0] py, input curve_plot,
     output [7:0] VGA_R, VGA_G, VGA_B,
     output VGA_HS, VGA_VS, VGA_BLANK_N, VGA_SYNC_N, VGA_CLK
+    input signed [10:0] a, b, c input eval_init, eval_step,
+    output signed [15:0] y_int,
 );
     wire [8:0] x, colour;
     wire [7:0] y;
     wire plot;
+    func_eval_poly evaluator (
+        .clk(CLOCK_50), .resetn(resetn), .eval_init(eval_init), .eval_step(eval_step), 
+        .a(a), .b(b), .c(c), .y_int(y_int)
+);
     graph_war_m1_display display (
         .clk(CLOCK_50), .resetn(resetn), .start_draw(start_draw), .mode(mode),
         .p1y(p1y), .p2y(p2y), .draw_done(draw_done),
