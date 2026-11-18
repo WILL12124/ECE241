@@ -8,9 +8,8 @@ module func_eval_poly
     input  signed [10:0] a, b, c, // signed: read as two’s complement
     output signed [15:0] y_int
 );
-    // 定点格式和系数缩放（§5, D5），只有这个 module 用，所以不放在 params.vh 里
-    localparam ACC_W   = 40;   // Y、D1、D2、D3 的位宽（Q15.24）
-    localparam FRAC    = 24;   // 小数位数；y_int = Y[ACC_W-1:FRAC]
+    localparam ACC_W   = 40;   // Y、D1、D2、D3 bit width（Q15.24）
+    localparam FRAC    = 24;   // F, y_int = Y[ACC_W-1:FRAC]
     localparam A_SHIFT = 8;    // A = a <<< 8   （a * 2^-16 px/col^2）
     localparam B_SHIFT = 17;   // B = b <<< 17  （b * 2^-7  px/col）
     localparam C_SHIFT = 0;    // C = c         （c * 2^-24 px/col^3）
