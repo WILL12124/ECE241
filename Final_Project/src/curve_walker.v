@@ -24,7 +24,7 @@ module curve_walker (
 
     assign eval_step = running & tick;
 
-    wire out_of_range = (x == 9'd319) || (y_int > 16'sd240) || (y_int < -16'sd240);
+    wire out_of_range = (x == 9'd319) || (y_int > 16'sd240) || (y_int < -16'sd240); //sd: signed decimal
 
     always @(posedge clk) begin
         if (!resetn) begin
