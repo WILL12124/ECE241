@@ -50,7 +50,7 @@ localparam O2_X0 = 180, O2_X1 = 210, O2_Y0 = 40,  O2_Y1 = 100;  // [manual]
 localparam O3_X0 = 230, O3_X1 = 260, O3_Y0 = 150, O3_Y1 = 240;  // [manual]
 
 // ---------------------------------------------------------------- coefficients (§4.6, D4)
-localparam COEF_W        = 11;           // [manual] signed two's complement
+// 系数 a/b/c 是 11-bit signed（two's complement），端口直接写 [10:0]
 localparam COEF_MAG_W    = 10;           // [manual] mag[9:0]
 localparam COEF_MAX      = 999;          // [manual] 键盘输入的最大绝对值
 localparam DEBUG_SHIFT   = 2;            // [manual] debug mode：系数 = SW[7:0] <<< 2（x4）
@@ -60,14 +60,11 @@ localparam FIELD_A       = 2'd0;         // [manual]
 localparam FIELD_B       = 2'd1;         // [manual]
 localparam FIELD_C       = 2'd2;         // [manual] 保留给 cubic
 
-// ---------------------------------------------------------------- fixed point (§5, D5)
-localparam ACC_W         = 40;           // [manual] Y、D1、D2、D3 的位宽（Q15.24）
-localparam FRAC          = 24;           // [manual] 小数位数；y_int = Y >>> FRAC
-localparam YINT_W        = 16;           // [manual] func_eval_poly 输出 y_int 的位宽
-localparam A_SHIFT       = 8;            // [manual] A = a <<< 8   （a * 2^-16 px/col^2）
-localparam B_SHIFT       = 17;           // [manual] B = b <<< 17  （b * 2^-7  px/col）
-localparam C_SHIFT       = 0;            // [manual] C = c         （c * 2^-24 px/col^3）
+// ---------------------------------------------------------------- evaluator 接口 (§5, §6.1)
+// Q15.24 定点格式和系数缩放（ACC_W、FRAC、A/B/C_SHIFT）只在 func_eval_poly 里用，定义在那个 module 内部
+// evaluator 输出的 y_int 是 16-bit signed（Y[39:24]），端口直接写 [15:0]
 
+// ---------------------------------------------------------------- curve_walker (§6.2)
 // curve_walker 的 result 编码（§6.2）
 localparam [1:0] RES_OFF  = 2'b00;       // [manual] 出界
 localparam [1:0] RES_WALL = 2'b01;       // [manual] 撞墙

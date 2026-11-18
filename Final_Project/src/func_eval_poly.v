@@ -8,9 +8,14 @@ module func_eval_poly
     input  signed [10:0] a, b, c, // signed: read as two’s complement
     output signed [15:0] y_int
 );
-    `include "params.vh"
+    // 定点格式和系数缩放（§5, D5），只有这个 module 用，所以不放在 params.vh 里
+    localparam ACC_W   = 40;   // Y、D1、D2、D3 的位宽（Q15.24）
+    localparam FRAC    = 24;   // 小数位数；y_int = Y[ACC_W-1:FRAC]
+    localparam A_SHIFT = 8;    // A = a <<< 8   （a * 2^-16 px/col^2）
+    localparam B_SHIFT = 17;   // B = b <<< 17  （b * 2^-7  px/col）
+    localparam C_SHIFT = 0;    // C = c         （c * 2^-24 px/col^3）
 
-    reg  signed [ACC_W-1:0] Y, D1, D2, D3; //D are derivatives
+    reg signed [ACC_W-1:0] Y, D1, D2, D3; //D are forward differences
     wire signed [ACC_W-1:0] A = a <<< A_SHIFT; //when declared as signed, verilog auto extend the sign
     wire signed [ACC_W-1:0] B = b <<< B_SHIFT;
     wire signed [ACC_W-1:0] C = c <<< C_SHIFT;
@@ -23,7 +28,6 @@ module func_eval_poly
             D2 <= 0;
             D3 <= 0;
         end else if (eval_init) begin
-            //set the init value to the position
             Y  <= 0;
             D1 <= C + A + B;
             D2 <= C6 + (A <<< 1);
