@@ -14,9 +14,9 @@ wire [8:0] curve_colour;
 
 assign curve_colour = (C_CURVE1 & {9{~player}}) | (C_CURVE2 & {9{player}});
 
-assign x      = (scene_x      & {9{use_scene}}) | (px           & {9{mux_sel}});
-assign y      = (scene_y      & {8{use_scene}}) | (py           & {8{mux_sel}});
-assign colour = (scene_colour & {9{use_scene}}) | (curve_colour & {9{mux_sel}});
-assign plot   = (scene_plot   & use_scene)      | (curve_plot   & mux_sel);
+assign x = (scene_x & {9{~mux_sel}}) | (px & {9{mux_sel}});
+assign y = (scene_y  & {8{~mux_sel}}) | (py  & {8{mux_sel}});
+assign colour = (scene_colour & {9{~mux_sel}}) | (curve_colour & {9{mux_sel}});
+assign plot   = (scene_plot   & ~mux_sel)      | (curve_plot   & mux_sel);
 endmodule
 
