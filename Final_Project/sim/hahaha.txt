@@ -1,6 +1,10 @@
-delete wave *
+vlib work
+vlog -sv +incdir+. obstacle_map.v scene_drawer.v tb_scene_drawer.sv
+vsim -voptargs=+acc -onfinish stop work.tb_scene_drawer
+
 add wave sim:/tb_scene_drawer/start
 add wave -radix unsigned sim:/tb_scene_drawer/x sim:/tb_scene_drawer/y
 add wave sim:/tb_scene_drawer/plot sim:/tb_scene_drawer/done
-run 1540 us
+
+run -all
 wave zoom range 1535900ns 1536150ns
