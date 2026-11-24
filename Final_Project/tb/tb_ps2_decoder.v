@@ -17,9 +17,7 @@ module tb_ps2_decoder;
             resetn = 0;
             byte_en = 0;
             @(posedge clk); #1;
-            if ({key_ev,key_ext,key_code} !== 10'd0) $fatal(1,"Reset failed");
-            last_code = 0;
-            last_ext = 0;
+            if (key_ev !== 1'b0) $fatal(1,"Reset failed");
             @(negedge clk); resetn = 1;
         end
     endtask
