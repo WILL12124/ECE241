@@ -8,40 +8,36 @@ module ps2_decoder (
 );
     `include "params.vh"
     reg breaking, ext;
-    reg [7:0] held;
-    reg held_ext, held_valid;
+    reg held_valid;
     always @(posedge clk) begin
-        if (!resetn) begin
-            breaking <= 1'b0;
-            ext <= 1'b0;
-            held <= 0;
-            held_ext <= 1'b0;
-            held_valid <= 1'b0;
-            key_code <= 0;
-            key_ext <= 1'b0;
-            key_ev <= 1'b0;
-        end else begin
-            key_ev <= 1'b0;
-            if (byte_en) begin
+        key_ev <= 0; // new press is 0 
+        if (!resetn) begin // reset the decoder
+            breaking <= 0; // ignore any ongoing sequence, including BREAK, EXT, and the held key.
+            ext <= 0;
+            held_valid <= 0;
+        end 
+        else begin
+            if (byte_en) begin// only process when a new byte is available provided by the ps2 controller
                 if (breaking) begin
-                    if (held_valid && byte_in == held && ext == held_ext)
-                        held_valid <= 1'b0;
-                    breaking <= 1'b0;
-                    ext <= 1'b0;
-                end else if (byte_in == PS2_EXT) begin
-                    ext <= 1'b1;
-                end else if (byte_in == PS2_BREAK) begin
-                    breaking <= 1'b1;
-                end else begin
-                    if (!held_valid || byte_in != held || ext != held_ext) begin
+                    if (held_valid && byte_in == key_code && ext == key_ext)
+                        held_valid <= 0;
+                        breaking <= 0;
+                        ext <= 0;
+                end 
+                else if (byte_in == PS2_EXT) begin
+                    ext <= 1;
+                end 
+                else if (byte_in == PS2_BREAK) begin
+                    breaking <= 1;
+                end 
+                else begin
+                    if (!held_valid || byte_in != key_code || ext != key_ext) begin
                         key_code <= byte_in;
                         key_ext <= ext;
-                        key_ev <= 1'b1;
-                        held <= byte_in;
-                        held_ext <= ext;
-                        held_valid <= 1'b1;
+                        key_ev <= 1;
+                        held_valid <= 1;
                     end
-                    ext <= 1'b0;
+                    ext <= 0;
                 end
             end
         end
