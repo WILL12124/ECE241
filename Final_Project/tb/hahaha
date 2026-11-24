@@ -1,9 +1,8 @@
-cd W:/intelFPGA/modelsim/project
-vlog -sv -work work +incdir+. ps2_decoder.v tb_ps2_decoder.sv
-
-
-vsim -onfinish stop -voptargs=+acc work.tb_ps2_decoder
-add wave sim:/tb_ps2_decoder/byte_en
+if {![file isdirectory ps2_work]} {vlib ps2_work}
+vmap ps2_work ps2_work
+vlog -sv -work ps2_work +incdir+rtl rtl/ps2_decoder.v tb_ps2_decoder.sv
+vsim -onfinish stop -voptargs=+acc ps2_work.tb_ps2_decoder
+add wave sim:/tb_ps2_decoder/resetn sim:/tb_ps2_decoder/byte_en
 add wave -radix hexadecimal sim:/tb_ps2_decoder/byte_in sim:/tb_ps2_decoder/key_code
 add wave sim:/tb_ps2_decoder/key_ext sim:/tb_ps2_decoder/key_ev
 run -all
