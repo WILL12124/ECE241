@@ -25,7 +25,8 @@ module ps2_decoder (
         if (!resetn) begin
             breaking <= 0;
             held <= 0;
-        end else if (byte_en) begin
+        end 
+        else if (byte_en) begin
             case (byte_in)
                 PS2_BREAK: breaking <= 1; // The next code is a release.
                 default: begin
