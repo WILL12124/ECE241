@@ -1,4 +1,4 @@
-// Store a sign and a decimal magnitude for each player's a and b.
+// Store a sign and a decimal magnitude for each player's a, b and c.
 module coef_entry (
     input clk, resetn, enable, player,
     input [7:0] key_code, input key_ext, key_ev,
@@ -8,21 +8,27 @@ module coef_entry (
     output fire
 );
     `include "params.vh"
-    reg [9:0] magnitude [0:3];
-    reg negative [0:3];
+    reg [9:0] magnitude [0:5];
+    reg negative [0:5];
     reg enable_previous;
     wire new_turn = enable && !enable_previous;
-    wire [1:0] a_index = {player,1'b0};
-    wire [1:0] b_index = {player,1'b1};
-    wire [1:0] selected = {player,field[0]};
-    wire [1:0] edit_index = new_turn ? a_index : selected;
+    // P1 uses slots 0..2, P2 uses slots 3..5.
+    wire [2:0] a_index = player ? 3'd3 : 3'd0;
+    wire [2:0] b_index = a_index + 3'd1;
+    wire [2:0] c_index = a_index + 3'd2;
+    wire [1:0] edit_field = new_turn ? FIELD_A : field;
+    wire [2:0] selected = a_index + field;
+    wire [2:0] edit_index = a_index + edit_field;
+    // In debug mode KEY2 loads b (SW8=0) or c (SW8=1).
+    wire [2:0] debug_key2_index = SW[8] ? c_index : b_index;
     assign sel_neg = negative[selected];
     assign sel_mag = magnitude[selected];
     wire signed [10:0] abs_a = $signed({1'b0,magnitude[a_index]});
     wire signed [10:0] abs_b = $signed({1'b0,magnitude[b_index]});
+    wire signed [10:0] abs_c = $signed({1'b0,magnitude[c_index]});
     assign a = negative[a_index] ? -abs_a : abs_a;
     assign b = negative[b_index] ? -abs_b : abs_b;
-    assign c = 11'sd0;
+    assign c = negative[c_index] ? -abs_c : abs_c;
 
     reg [3:0] digit;
     always @(*) begin
@@ -45,7 +51,7 @@ module coef_entry (
         if (!resetn) begin
             field <= FIELD_A;
             enable_previous <= 0;
-            for (i=0; i<4; i=i+1) begin
+            for (i=0; i<6; i=i+1) begin
                 magnitude[i] <= 0;
                 negative[i] <= 0;
             end
@@ -59,13 +65,19 @@ module coef_entry (
                     field <= FIELD_A;
                 end
                 if (key2_p) begin
-                    magnitude[b_index] <= abs_scaled[9:0];
-                    negative[b_index] <= scaled[10];
-                    field <= FIELD_B;
+                    magnitude[debug_key2_index] <= abs_scaled[9:0];
+                    negative[debug_key2_index] <= scaled[10];
+                    field <= SW[8] ? FIELD_C : FIELD_B;
                 end
             end else if (enable && key_ev && !key_ext) begin
                 case (key_code)
-                    KEY_TAB: field <= edit_index[0] ? FIELD_A : FIELD_B;
+                    KEY_TAB: begin
+                        case (edit_field)
+                            FIELD_A: field <= FIELD_B;
+                            FIELD_B: field <= FIELD_C;
+                            default: field <= FIELD_A;
+                        endcase
+                    end
                     KEY_MINUS: negative[edit_index] <= !negative[edit_index];
                     KEY_BKSP: begin
                         magnitude[edit_index] <= 0;
