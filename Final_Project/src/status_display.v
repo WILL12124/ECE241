@@ -80,6 +80,7 @@ module status_display (
             LEDR[9] = !player;
             LEDR[8] = player;
             LEDR[7] = show_result && last_hit;
+            LEDR[2] = (field == FIELD_C);
             LEDR[1] = (field == FIELD_B);
             LEDR[0] = (field == FIELD_A);
         end
