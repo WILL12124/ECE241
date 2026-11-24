@@ -1,42 +1,104 @@
-
 module curve_walker (
     input  clk, resetn,
-    input  tick,
-    input  state_calc,
-    input  signed [15:0] y_int,   // signed
-    output eval_init, eval_step, // combinationl logic
-    output reg [8:0] x,
-    output reg running// if is running
-); 
+    input  start,                         // pulse from game_ctrl
+    input  tick,                          // from rate_div
+    input  dir,                           // 0 = 向右 (P1), 1 = 向左 (P2)
+    input  [8:0] x0, input [7:0] y0,      // center of shooter
+    input  [8:0] tx, input [7:0] ty,      // center of target
+    input  signed [15:0] y_int,           // from func_eval poly
+    output eval_init, eval_step,          // COMBINATIONAL output
+    output [8:0] px, output [7:0] py,
+    output plot,
+    output done,
+    output reg [1:0] result
+);
+    `include "params.vh"
 
-    reg in_prev;
+    localparam S_IDLE = 3'd0, S_INIT = 3'd1, S_WAIT = 3'd2,
+               S_CALC = 3'd3, S_FILL = 3'd4, S_DONE = 3'd5;
 
+    //registers
+    reg [2:0] state;
 
-    always @(posedge clk) begin
-        if (!resetn) 
-            in_prev <= 0;
-        else
-            in_prev <= state_calc; //store prev
-    end
+    reg signed [10:0] sx;      // current x
+    reg signed [10:0] cy;      // prev y 
+    reg signed [10:0] fy;      // current y
+    reg               up;      // delta y
 
-    // edge detection
-    assign eval_init = state_calc & ~in_prev;
+    //expand coordinates to signed 11-bit
+    wire signed [10:0] sx0 = $signed({2'b0, x0});
+    wire signed [10:0] sy0 = $signed({3'b0, y0});
+    wire signed [10:0] stx = $signed({2'b0, tx});
+    wire signed [10:0] sty = $signed({3'b0, ty});
 
-    assign eval_step = running & tick;
+    // y_int is calculated from shooting position, ny is the actual coordinate on the vga
+    wire signed [16:0] ny = $signed({9'b0, y0}) - y_int; //combination logic so it is sync
 
-    wire out_of_range = (x == 9'd319) || (y_int > 16'sd240) || (y_int < -16'sd240); //sd: signed decimal
+    // checking current pixel
+    wire off  = (sx < 0) || (sx > 11'sd319) || (fy < 0) || (fy > 11'sd239);  //off boundary of the vga
 
+    wire wall;
+    obstacle_map om (.x(sx[8:0]), .y(fy[7:0]), .wall(wall)); // collision of a wall
+
+    wire signed [10:0] dxt = sx - stx, dyt = fy - sty, dxo = sx - sx0; //the relative coordinate to target
+    
+    wire hit  = (dxt >= -PR) && (dxt <= PR) && (dyt >= -PR) && (dyt <= PR); //if hit the other player
+
+    wire own  = (dxo >= -PR) && (dxo <= PR); //if in shooter's column (don't draw)
+    wire last = (fy == ny); //is the line between evaluated dots finished connecting
+
+    //combinational output
+    assign eval_init = (state == S_INIT);
+    assign eval_step = (state == S_WAIT) && tick;
+    assign plot      = (state == S_FILL) && !off && !wall && !hit && !own;
+    assign px        = sx[8:0];
+    assign py        = fy[7:0];
+    assign done      = (state == S_DONE);
+
+    // ---------- FSM ----------
     always @(posedge clk) begin
         if (!resetn) begin
-            running <= 0;
-            x <= 0;
-        end else if (eval_init) begin //start new
-            running <= 1;
-            x <= 0;
-        end else if (out_of_range) begin
-            running <= 0;
-        end else if (eval_step) begin
-            x <= x + 1;
-        end
+            state  <= S_IDLE;
+            sx <= 0; cy <= 0; fy <= 0; up <= 0;
+            result <= RES_OFF;
+        end else case (state)
+            S_IDLE: if (start) state <= S_INIT;
+
+            S_INIT: begin                         // evaluator 同一拍清零
+                sx    <= sx0;
+                cy    <= sy0;
+                state <= S_WAIT;
+            end
+
+            S_WAIT: if (tick) begin               // eval_step 同一拍拉高
+                sx    <= dir ? sx - 1 : sx + 1;
+                state <= S_CALC;
+            end
+
+            S_CALC: begin                         // y_int 这一拍才是新值
+                if (sx < 0 || sx > 11'sd319) begin
+                    result <= RES_OFF;
+                    state  <= S_DONE;
+                end else begin
+                    up <= (ny > cy);
+                    if (ny == cy) 
+                        fy <= ny[10:0];
+                    else 
+                        fy <= (ny > cy) ? cy + 1 : cy - 1;
+                    state <= S_FILL;
+                end
+            end
+
+            S_FILL: begin                         // 顺序：出界 > 撞墙 > 命中
+                if      (off)  begin result <= RES_OFF;  state <= S_DONE; end
+                else if (wall) begin result <= RES_WALL; state <= S_DONE; end
+                else if (hit)  begin result <= RES_HIT;  state <= S_DONE; end
+                else if (last) begin cy <= fy;           state <= S_WAIT; end
+                else           fy <= up ? fy + 1 : fy - 1;
+            end
+
+            S_DONE: state <= S_IDLE;
+            default: state <= S_IDLE;
+        endcase
     end
 endmodule
