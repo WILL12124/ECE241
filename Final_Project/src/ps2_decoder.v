@@ -4,42 +4,43 @@ module ps2_decoder (
     input clk, input resetn,
     input [7:0] byte_in, input byte_en,
     output reg [7:0] key_code,
-    output reg key_ext, output reg key_ev
+    output key_ext, output reg key_ev
 );
     `include "params.vh"
-    reg breaking, ext;
-    reg held_valid;
+    reg breaking;
+    reg held;  // Release the current key before entering the next one.
+    reg supported_key;
+    assign key_ext = 1'b0;  // Kept at zero for the existing top-module connection.
+
+    always @(*) begin
+        case (byte_in)
+            KEY_0, KEY_1, KEY_2, KEY_3, KEY_4,
+            KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_ENTER: supported_key = 1;
+            default: supported_key = 0;
+        endcase
+    end
+
     always @(posedge clk) begin
-        key_ev <= 0; // new press is 0 
-        if (!resetn) begin // reset the decoder
-            breaking <= 0; // ignore any ongoing sequence, including BREAK, EXT, and the held key.
-            ext <= 0;
-            held_valid <= 0;
-        end 
-        else begin
-            if (byte_en) begin// only process when a new byte is available provided by the ps2 controller
-                if (breaking) begin
-                    if (held_valid && byte_in == key_code && ext == key_ext)
-                        held_valid <= 0;
-                        breaking <= 0;
-                        ext <= 0;
-                end 
-                else if (byte_in == PS2_EXT) begin
-                    ext <= 1;
-                end 
-                else if (byte_in == PS2_BREAK) begin
-                    breaking <= 1;
-                end 
-                else begin
-                    if (!held_valid || byte_in != key_code || ext != key_ext) begin
-                        key_code <= byte_in;
-                        key_ext <= ext;
-                        key_ev <= 1;
-                        held_valid <= 1;
+        key_ev <= 0;
+        if (!resetn) begin
+            breaking <= 0;
+            held <= 0;
+        end else if (byte_en) begin
+            case (byte_in)
+                PS2_BREAK: breaking <= 1; // The next code is a release.
+                default: begin
+                    if (supported_key) begin
+                        if (breaking)
+                            held <= 0;
+                        else if (!held) begin
+                            held <= 1;
+                            key_code <= byte_in;
+                            key_ev <= 1;
+                        end
                     end
-                    ext <= 0;
+                    breaking <= 0;
                 end
-            end
+            endcase
         end
     end
 endmodule
