@@ -63,10 +63,14 @@ module tb_ps2_decoder;
         send_byte(8'h16,1,0);
         release_key(8'h16);
 
-        // Unsupported letter, keypad digit, and Tab produce no events.
+        // Unsupported letter and keypad digit produce no events.
         send_byte(8'h1C,0,0); release_key(8'h1C);
         send_byte(8'h69,0,0); release_key(8'h69);
-        send_byte(8'h0D,0,0); release_key(8'h0D);
+
+        // Tab, minus and Backspace are editing keys, so each gives one event.
+        send_byte(8'h0D,1,0); release_key(8'h0D);
+        send_byte(8'h4E,1,0); send_byte(8'h4E,0,0); release_key(8'h4E);
+        send_byte(8'h66,1,0); release_key(8'h66);
 
         // Type 416 and main Enter, releasing each key.
         send_byte(8'h25,1,0); release_key(8'h25);
@@ -79,8 +83,8 @@ module tb_ps2_decoder;
         reset_decoder();
         send_byte(8'h5A,1,0); release_key(8'h5A);
 
-        if (events != 7) $fatal(1,"Expected 7 press events, saw %0d",events);
-        $display("PASS tb_ps2_decoder: 7 press events");
+        if (events != 10) $fatal(1,"Expected 10 press events, saw %0d",events);
+        $display("PASS tb_ps2_decoder: 10 press events");
         $finish;
     end
 endmodule

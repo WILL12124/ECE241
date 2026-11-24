@@ -22,8 +22,10 @@ vlog +incdir+src \
     src/graph_war_top.v tb/top_stubs.v \
     tb/tb_rate_div.v tb/tb_obstacle_map.v tb/tb_func_eval_poly.v tb/tb_curve_walker.v \
     tb/tb_position_gen.v tb/tb_game_ctrl.v tb/tb_graph_war_top.v
+# tb_ps2_decoder 用了 .* 端口连接，要按 SystemVerilog 编译
+vlog -sv +incdir+src tb/tb_ps2_decoder.v
 
-foreach tb {tb_rate_div tb_obstacle_map tb_func_eval_poly tb_curve_walker tb_position_gen tb_game_ctrl tb_graph_war_top} {
+foreach tb {tb_ps2_decoder tb_rate_div tb_obstacle_map tb_func_eval_poly tb_curve_walker tb_position_gen tb_game_ctrl tb_graph_war_top} {
     echo "==================== $tb ===================="
     vsim -c -quiet work.$tb -do "run -all; quit -sim"
 }

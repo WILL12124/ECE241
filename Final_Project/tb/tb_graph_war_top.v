@@ -7,6 +7,7 @@
 //   Test 2  P1 用键盘输入 2、5 -> HEX1/HEX0 显示 2 5
 //   Test 3  P1 按 Enter -> 画出 P1 颜色的曲线；未命中 -> 不重画，轮到 P2（LEDR8）
 //   Test 4  P2 用 debug mode（SW9 + KEY1/KEY3）发射 -> 画出 P2 颜色的曲线，回到 P1
+//   Test 5  P1 只用键盘：Backspace 清零、- 变号、Tab 切到 b，输入 a=-30、b=64，Enter 发射
 //   全程：VGA 没有越界的写入
 // 结束时把画面存成 sim/top_frame.ppm，可以直接打开看。
 //
@@ -36,6 +37,7 @@ module tb_graph_war_top;
     );
 
     localparam [6:0] SEG_2 = 7'b0100100, SEG_5 = 7'b0010010, SEG_0 = 7'b1000000;
+    localparam [6:0] SEG_MINUS = 7'b0111111, SEG_BLANK = 7'b1111111;
 
     integer errors = 0;
     integer i, j, n1, n2, writes_before, fd;
@@ -139,6 +141,32 @@ module tb_graph_war_top;
         $display("      P2 result=%b, %0d curve pixels", dut.result, n2);
         check(n2 > 0, "no P2 curve pixels on screen");
         check(dut.player == 0, "should be P1's turn again");
+
+        // ---------- Test 5 ----------
+        $display("Test 5: P1 edits a and b with Backspace, minus and Tab");
+        SW = 10'd0;                           // 回到键盘模式
+        check(dut.a == 25 && LEDR[0] == 1, "P1's a should still be 25, field a selected");
+        tap(KEY_BKSP);
+        check(dut.a == 0, "Backspace should clear a");
+        tap(KEY_3); tap(KEY_0); tap(KEY_MINUS);
+        check(dut.a == -30, "a should be -30");
+        check(HEX3 == SEG_MINUS, "HEX3 should show the minus sign");
+        tap(KEY_TAB);
+        check(LEDR[1] == 1 && LEDR[0] == 0, "Tab should select field b (LEDR1)");
+        check(HEX3 == SEG_BLANK && HEX0 == SEG_0, "b should show as 0");
+        tap(KEY_6); tap(KEY_4);
+        check(dut.b == 64, "b should be 64");
+        check(dut.a == -30, "editing b should not change a");
+        tap(KEY_TAB); tap(KEY_TAB);
+        check(LEDR[0] == 1, "two more Tabs should wrap back to field a");
+        tap(KEY_MINUS); tap(KEY_MINUS);
+        check(dut.a == -30, "pressing minus twice should restore the sign");
+        writes_before = dut.vga.writes;
+        tap(KEY_ENTER);
+        wait_turn;
+        $display("      P1 result=%b, %0d pixels written", dut.result, dut.vga.writes - writes_before);
+        check(dut.vga.writes > writes_before, "keyboard fire should draw a curve");
+        check(dut.game_over || dut.player == 1 || dut.result == RES_HIT, "turn should pass to P2 after a miss");
 
         check(dut.vga.bad_writes == 0, "VGA write outside 320x240");
 

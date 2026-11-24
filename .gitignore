@@ -27,3 +27,9 @@ wlf*
 
 # Python
 __pycache__/
+Final_Project/quartus/db/
+Final_Project/quartus/incremental_db/
+Final_Project/quartus/output_files/
+Final_Project/sim/*.vcd
+Final_Project/sim/*.ppm
+Final_Project/sim/work/

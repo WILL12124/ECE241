@@ -13,7 +13,8 @@ module ps2_decoder (
     always @(*) begin
         case (byte_in)
             KEY_0, KEY_1, KEY_2, KEY_3, KEY_4,
-            KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_ENTER: supported_key = 1;
+            KEY_5, KEY_6, KEY_7, KEY_8, KEY_9, KEY_ENTER,
+            KEY_TAB, KEY_MINUS, KEY_BKSP: supported_key = 1;  // Tab = next field, - = sign, Backspace = clear
             default: supported_key = 0;
         endcase
     end
