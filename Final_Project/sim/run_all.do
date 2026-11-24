@@ -16,9 +16,11 @@ vmap work sim/work
 # +incdir+src 让 `include "params.vh" 能找到文件
 vlog +incdir+src \
     src/rate_div.v src/obstacle_map.v src/func_eval_poly.v src/curve_walker.v \
-    tb/tb_rate_div.v tb/tb_obstacle_map.v tb/tb_func_eval_poly.v tb/tb_curve_walker.v
+    src/position_gen.v src/game_ctrl.v \
+    tb/tb_rate_div.v tb/tb_obstacle_map.v tb/tb_func_eval_poly.v tb/tb_curve_walker.v \
+    tb/tb_position_gen.v tb/tb_game_ctrl.v
 
-foreach tb {tb_rate_div tb_obstacle_map tb_func_eval_poly tb_curve_walker} {
+foreach tb {tb_rate_div tb_obstacle_map tb_func_eval_poly tb_curve_walker tb_position_gen tb_game_ctrl} {
     echo "==================== $tb ===================="
     vsim -c -quiet work.$tb -do "run -all; quit -sim"
 }

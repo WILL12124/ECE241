@@ -1,13 +1,13 @@
 // tb_func_eval_poly: 测试 forward-difference 多项式求值器
 //
-// 期望值来自 Python golden model（tools/golden.py），存在 sim/expected/*.hex，
+// 期望值存在 sim/expected/*.hex，
 // 用 $readmemh 读进来，每走一步就和 y_int 比较。
 //
 // 测试内容：
 //   Test 1  a=b=c=0           -> y_int 一直是 0
 //   Test 2  a=0, b=128        -> y_int = t（斜率 1 的直线）
-//   Test 3  a=-100, b=300     -> 走 300 步，每一步都和 golden 一致（负的 a）
-//   Test 4  a=57, b=-200, c=3 -> 走 300 步，和 golden 一致（负的 b，三次项）
+//   Test 3  a=-100, b=300     -> 走 300 步，每一步都和期望值一致（负的 a）
+//   Test 4  a=57, b=-200, c=3 -> 走 300 步，和期望值一致（负的 b，三次项）
 //   Test 5  运行中途 reset    -> y_int 回到 0
 //
 // 注意：$readmemh 的路径是相对于仿真启动的目录，请在 Final_Project/ 下启动仿真。
@@ -30,7 +30,7 @@ module tb_func_eval_poly;
 
     integer errors = 0;
     integer i;
-    reg [15:0] expected [0:299];           // golden model 的输出
+    reg [15:0] expected [0:299];           // 期望值
 
     // 发一个 cycle 的 init pulse
     task do_init(input signed [10:0] ta, input signed [10:0] tb, input signed [10:0] tc);
@@ -79,7 +79,7 @@ module tb_func_eval_poly;
         end
 
         // ---------- Test 3: a=-100, b=300 ----------
-        $display("Test 3: a=-100, b=300 vs golden (300 steps)");
+        $display("Test 3: a=-100, b=300 vs expected (300 steps)");
         $readmemh("sim/expected/eval_a-100_b300_c0.hex", expected);
         do_init(-100, 300, 0);
         for (i = 0; i < 300; i = i + 1) begin
@@ -91,7 +91,7 @@ module tb_func_eval_poly;
         end
 
         // ---------- Test 4: a=57, b=-200, c=3 ----------
-        $display("Test 4: a=57, b=-200, c=3 vs golden (300 steps)");
+        $display("Test 4: a=57, b=-200, c=3 vs expected (300 steps)");
         $readmemh("sim/expected/eval_a57_b-200_c3.hex", expected);
         do_init(57, -200, 3);
         for (i = 0; i < 300; i = i + 1) begin
