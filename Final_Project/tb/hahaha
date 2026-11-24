@@ -1,6 +1,6 @@
 vsim -onfinish stop -voptargs=+acc work.tb_ps2_decoder
 add wave sim:/tb_ps2_decoder/byte_en
 add wave -radix hexadecimal sim:/tb_ps2_decoder/byte_in sim:/tb_ps2_decoder/key_code
-add wave sim:/tb_ps2_decoder/key_ext sim:/tb_ps2_decoder/key_ev
+add wave sim:/tb_ps2_decoder/key_ev
 run -all
 wave zoom full
