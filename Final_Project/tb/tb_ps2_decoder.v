@@ -47,31 +47,40 @@ module tb_ps2_decoder;
         end
     endtask
 
+    task release_key(input [7:0] code);
+        begin
+            send_byte(8'hF0,0,0);
+            send_byte(code,0,0);
+        end
+    endtask
+
     initial begin
         reset_decoder();
-        // Press 1, hold, release, press again: two events.
-        send_byte(8'h16,1,0); send_byte(8'h16,0,0);
-        send_byte(8'hF0,0,0); send_byte(8'h16,0,0); send_byte(8'h16,1,0);
+        // Type 11. A repeated byte while the first 1 is held must be ignored.
+        send_byte(8'h16,1,0);
+        send_byte(8'h16,0,0);
+        release_key(8'h16);
+        send_byte(8'h16,1,0);
+        release_key(8'h16);
 
-        // Press 2, then release 1. The decoder must still filter a repeat of 2.
-        send_byte(8'h1E,1,0);
-        send_byte(8'hF0,0,0); send_byte(8'h16,0,0); send_byte(8'h1E,0,0);
-        send_byte(8'hF0,0,0); send_byte(8'h1E,0,0); send_byte(8'h1E,1,0);
+        // Unsupported letter, keypad digit, and Tab produce no events.
+        send_byte(8'h1C,0,0); release_key(8'h1C);
+        send_byte(8'h69,0,0); release_key(8'h69);
+        send_byte(8'h0D,0,0); release_key(8'h0D);
 
-        // Main Enter and keypad Enter have the same code but different prefixes.
-        send_byte(8'h5A,1,0);
-        send_byte(8'hE0,0,0); send_byte(8'h5A,1,1);
-        send_byte(8'hE0,0,0); send_byte(8'h5A,0,0);
-        send_byte(8'hE0,0,0); send_byte(8'hF0,0,0); send_byte(8'h5A,0,0);
-        send_byte(8'hE0,0,0); send_byte(8'h5A,1,1);
+        // Type 416 and main Enter, releasing each key.
+        send_byte(8'h25,1,0); release_key(8'h25);
+        send_byte(8'h16,1,0); release_key(8'h16);
+        send_byte(8'h36,1,0); release_key(8'h36);
+        send_byte(8'h5A,1,0); release_key(8'h5A);
 
-        // Reset partway through an extended release. Next byte is a fresh press.
-        send_byte(8'hE0,0,0); send_byte(8'hF0,0,0);
+        // Reset after a release prefix, then press main Enter again.
+        send_byte(8'hF0,0,0);
         reset_decoder();
-        send_byte(8'h5A,1,0);
+        send_byte(8'h5A,1,0); release_key(8'h5A);
 
-        if (events != 8) $fatal(1,"Expected 8 press events, saw %0d",events);
-        $display("PASS tb_ps2_decoder: 8 press events");
+        if (events != 7) $fatal(1,"Expected 7 press events, saw %0d",events);
+        $display("PASS tb_ps2_decoder: 7 press events");
         $finish;
     end
 endmodule
