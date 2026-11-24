@@ -13,14 +13,17 @@ if {[file exists sim/work]} { vdel -lib sim/work -all }
 vlib sim/work
 vmap work sim/work
 
+# tb/top_stubs.v 是 vga_adapter / PS2_Controller 的仿真替身（只给 tb_graph_war_top 用）
 # +incdir+src 让 `include "params.vh" 能找到文件
 vlog +incdir+src \
     src/rate_div.v src/obstacle_map.v src/func_eval_poly.v src/curve_walker.v \
     src/position_gen.v src/game_ctrl.v \
+    src/ps2_decoder.v src/coef_entry.v src/scene_drawer.v src/pixel_mux.v src/status_display.v \
+    src/graph_war_top.v tb/top_stubs.v \
     tb/tb_rate_div.v tb/tb_obstacle_map.v tb/tb_func_eval_poly.v tb/tb_curve_walker.v \
-    tb/tb_position_gen.v tb/tb_game_ctrl.v
+    tb/tb_position_gen.v tb/tb_game_ctrl.v tb/tb_graph_war_top.v
 
-foreach tb {tb_rate_div tb_obstacle_map tb_func_eval_poly tb_curve_walker tb_position_gen tb_game_ctrl} {
+foreach tb {tb_rate_div tb_obstacle_map tb_func_eval_poly tb_curve_walker tb_position_gen tb_game_ctrl tb_graph_war_top} {
     echo "==================== $tb ===================="
     vsim -c -quiet work.$tb -do "run -all; quit -sim"
 }

@@ -1,0 +1,165 @@
+// tb_graph_war_top: 整个系统连起来的 smoke test
+//
+// vga_adapter 和 PS2_Controller 用 tb/top_stubs.v 里的替身（见那个文件的说明）。
+// rate_div 用 RATE=4，暂停用 SHOW=10，这样一局只要几十万个 cycle。
+//
+//   Test 1  reset -> 画出整个场景：76,800 次写入；P1/P2 方块、障碍物、背景颜色正确；LEDR9 = 轮到 P1
+//   Test 2  P1 用键盘输入 2、5 -> HEX1/HEX0 显示 2 5
+//   Test 3  P1 按 Enter -> 画出 P1 颜色的曲线；未命中 -> 不重画，轮到 P2（LEDR8）
+//   Test 4  P2 用 debug mode（SW9 + KEY1/KEY3）发射 -> 画出 P2 颜色的曲线，回到 P1
+//   全程：VGA 没有越界的写入
+// 结束时把画面存成 sim/top_frame.ppm，可以直接打开看。
+//
+// 编译：iverilog -Isrc tb/tb_graph_war_top.v tb/top_stubs.v src/*.v（去掉真的 vga_*.v）
+`timescale 1ns/1ps
+
+module tb_graph_war_top;
+    `include "params.vh"
+
+    reg clk = 0;
+    always #10 clk = ~clk;          // 50 MHz
+
+    reg [3:0] KEY;
+    reg [9:0] SW;
+    wire PS2_CLK, PS2_DAT;
+    wire [6:0] HEX5, HEX4, HEX3, HEX2, HEX1, HEX0;
+    wire [9:0] LEDR;
+    wire [7:0] VGA_R, VGA_G, VGA_B;
+    wire VGA_HS, VGA_VS, VGA_BLANK_N, VGA_SYNC_N, VGA_CLK;
+
+    graph_war_top #(.RATE(4), .SHOW(10)) dut (
+        .CLOCK_50(clk), .KEY(KEY), .SW(SW), .PS2_CLK(PS2_CLK), .PS2_DAT(PS2_DAT),
+        .HEX5(HEX5), .HEX4(HEX4), .HEX3(HEX3), .HEX2(HEX2), .HEX1(HEX1), .HEX0(HEX0),
+        .LEDR(LEDR),
+        .VGA_R(VGA_R), .VGA_G(VGA_G), .VGA_B(VGA_B), .VGA_HS(VGA_HS), .VGA_VS(VGA_VS),
+        .VGA_BLANK_N(VGA_BLANK_N), .VGA_SYNC_N(VGA_SYNC_N), .VGA_CLK(VGA_CLK)
+    );
+
+    localparam [6:0] SEG_2 = 7'b0100100, SEG_5 = 7'b0010010, SEG_0 = 7'b1000000;
+
+    integer errors = 0;
+    integer i, j, n1, n2, writes_before, fd;
+    reg [8:0] p;
+    reg [7:0] p1y_now, p2y_now;
+
+    task check(input cond, input [511:0] msg);
+        if (!cond) begin
+            errors = errors + 1;
+            $display("FAIL @%0t: %0s", $time, msg);
+        end
+    endtask
+
+    // 按一下 KEY[k]（active-low），按住几个 cycle 让 synchroniser 看到
+    task press(input integer k);
+        begin
+            @(negedge clk); KEY[k] = 0;
+            repeat (6) @(negedge clk);
+            KEY[k] = 1;
+            repeat (6) @(negedge clk);
+        end
+    endtask
+
+    // 键盘：按下再松开（make code，然后 F0 + make code）
+    task tap(input [7:0] code);
+        begin
+            dut.ps2.send_byte(code);
+            dut.ps2.send_byte(PS2_BREAK);
+            dut.ps2.send_byte(code);
+        end
+    endtask
+
+    // 等这一发打完、进入下一次输入（或游戏结束）
+    task wait_turn;
+        begin
+            wait (dut.show_result);
+            wait (!dut.show_result);
+            wait (dut.input_en || dut.game_over);
+            repeat (5) @(negedge clk);
+        end
+    endtask
+
+    // 数画面上某个颜色的 pixel
+    function integer count_colour(input [8:0] col);
+        integer x, y, n;
+        begin
+            n = 0;
+            for (y = 0; y < 240; y = y + 1)
+                for (x = 0; x < 320; x = x + 1)
+                    if (dut.vga.pixel(x, y) == col) n = n + 1;
+            count_colour = n;
+        end
+    endfunction
+
+    initial begin
+        KEY = 4'b1110; SW = 10'd0;            // KEY0 按下 = reset
+        repeat (5) @(negedge clk);
+        KEY[0] = 1;
+
+        // ---------- Test 1 ----------
+        $display("Test 1: reset draws the scene");
+        wait (dut.input_en);
+        repeat (5) @(negedge clk);
+        p1y_now = dut.p1y; p2y_now = dut.p2y;
+        check(dut.vga.writes == NUM_PIXELS, "scene draw should write exactly 76800 pixels");
+        check(dut.vga.pixel(P1X, p1y_now) == C_P1, "P1 block colour");
+        check(dut.vga.pixel(P2X, p2y_now) == C_P2, "P2 block colour");
+        check(dut.vga.pixel(O1_X0, O1_Y0) == C_OBS, "obstacle O1 colour");
+        check(dut.vga.pixel(160, 0) == C_BG, "background colour");
+        check(LEDR[9] == 1 && LEDR[8] == 0, "LEDR9 should show P1's turn");
+        check(HEX5 == SEG_0 && HEX4 == SEG_0, "scores should show 0 0");
+
+        // ---------- Test 2 ----------
+        $display("Test 2: P1 types 2 5 on the keyboard");
+        tap(KEY_2);
+        tap(KEY_5);
+        check(dut.a == 25, "a should be 25");
+        check(HEX1 == SEG_2 && HEX0 == SEG_5, "HEX1/HEX0 should show 2 5");
+
+        // ---------- Test 3 ----------
+        $display("Test 3: P1 fires with Enter");
+        writes_before = dut.vga.writes;
+        tap(KEY_ENTER);
+        wait_turn;
+        n1 = count_colour(C_CURVE1);
+        $display("      P1 result=%b, %0d curve pixels", dut.result, n1);
+        check(n1 > 0, "no P1 curve pixels on screen");
+        if (dut.result != RES_HIT) begin
+            check(dut.vga.writes - writes_before == n1, "miss should not redraw the scene");
+            check(LEDR[8] == 1 && LEDR[9] == 0, "LEDR8 should show P2's turn");
+        end
+
+        // ---------- Test 4 ----------
+        $display("Test 4: P2 fires in debug mode (SW9, KEY1 = a, KEY3 = fire)");
+        SW = 10'b10_0000_0101;                // SW9 = 1，SW[7:0] = 5 -> a = 20
+        press(1);
+        check(dut.a == 20, "debug KEY1 should load a = 4*SW = 20");
+        press(3);
+        wait_turn;
+        n2 = count_colour(C_CURVE2);
+        $display("      P2 result=%b, %0d curve pixels", dut.result, n2);
+        check(n2 > 0, "no P2 curve pixels on screen");
+        check(dut.player == 0, "should be P1's turn again");
+
+        check(dut.vga.bad_writes == 0, "VGA write outside 320x240");
+
+        // 存一张画面
+        fd = $fopen("sim/top_frame.ppm", "w");
+        $fwrite(fd, "P3\n320 240\n7\n");
+        for (j = 0; j < 240; j = j + 1)
+            for (i = 0; i < 320; i = i + 1) begin
+                p = dut.vga.pixel(i, j);
+                $fwrite(fd, "%0d %0d %0d\n", p[8:6], p[5:3], p[2:0]);
+            end
+        $fclose(fd);
+
+        if (errors == 0) $display("PASS: all tests passed");
+        else             $display("FAILED: %0d error(s)", errors);
+        $finish;
+    end
+
+    initial begin
+        #200_000_000;
+        $display("FAILED: timeout");
+        $finish;
+    end
+endmodule
