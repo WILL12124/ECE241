@@ -1,13 +1,13 @@
-// position_gen: 随机生成两名玩家的 y 坐标（manual §6.5）
+// position_gen: randomly generate y coordinate of the two players
 //
 // 16-bit Fibonacci LFSR，taps 16,14,13,11，seed 16'hACE1。
-// LFSR 每个 cycle 都在跑；pos_load 什么时候来取决于玩家按键的时间，所以取到的值是随机的。
-// 收到 pos_load 时：p1y <= 50 + lfsr[6:0]，p2y <= 50 + lfsr[14:8]（范围 50..177）
-// reset 时：p1y = p2y = 120
+// LFSR run every cycle；pos_load comes from the time pressed by player，so its random.
+// recieve pos_load：p1y <= 100 + lfsr[7:0]，p2y <= 100 + lfsr[15:8]（range 100..355）
+// on reset ：p1y = p2y = 240
 module position_gen (
     input clk, resetn,
-    input pos_load,                 // pulse from game_ctrl
-    output reg [7:0] p1y, p2y
+    input pos_load,           // pulse from game_ctrl
+    output reg [8:0] p1y, p2y
 );
     `include "params.vh"
 
@@ -24,8 +24,8 @@ module position_gen (
         end else begin
             lfsr <= {lfsr[14:0], feedback};
             if (pos_load) begin
-                p1y <= PY_MIN + lfsr[6:0];
-                p2y <= PY_MIN + lfsr[14:8];
+                p1y <= PY_MIN + lfsr[7:0];
+                p2y <= PY_MIN + lfsr[15:8];
             end
         end
     end

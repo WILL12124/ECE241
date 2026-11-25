@@ -3,11 +3,12 @@ module curve_walker (
     input  start,                         // pulse from game_ctrl
     input  tick,                          // from rate_div
     input  dir,                           // 0 = 向右 (P1), 1 = 向左 (P2)
-    input  [8:0] x0, input [7:0] y0,      // center of shooter
-    input  [8:0] tx, input [7:0] ty,      // center of target
+    input  [9:0] x0, input [8:0] y0,      // center of shooter
+    input  [9:0] tx, input [8:0] ty,      // center of target
+    input  [74:0] obs,                    // circular obstacles (obstacle_gen)
     input  signed [15:0] y_int,           // from func_eval poly
     output eval_init, eval_step,          // COMBINATIONAL output
-    output [8:0] px, output [7:0] py,
+    output [9:0] px, output [8:0] py,
     output plot,
     output done,
     output reg [1:0] result
@@ -26,19 +27,19 @@ module curve_walker (
     reg               up;      // delta y
 
     //expand coordinates to signed 11-bit
-    wire signed [10:0] sx0 = $signed({2'b0, x0});
-    wire signed [10:0] sy0 = $signed({3'b0, y0});
-    wire signed [10:0] stx = $signed({2'b0, tx});
-    wire signed [10:0] sty = $signed({3'b0, ty});
+    wire signed [10:0] sx0 = $signed({1'b0, x0});
+    wire signed [10:0] sy0 = $signed({2'b0, y0});
+    wire signed [10:0] stx = $signed({1'b0, tx});
+    wire signed [10:0] sty = $signed({2'b0, ty});
 
     // y_int is calculated from shooting position, ny is the actual coordinate on the vga
-    wire signed [16:0] ny = $signed({9'b0, y0}) - y_int; //combination logic so it is sync
+    wire signed [16:0] ny = $signed({8'b0, y0}) - y_int; //combination logic so it is sync
 
     // checking current pixel
-    wire off  = (sx < 0) || (sx > 11'sd319) || (fy < 0) || (fy > 11'sd239);  //off boundary of the vga
+    wire off  = (sx < 0) || (sx > SCREEN_W-1) || (fy < 0) || (fy > SCREEN_H-1);  //off boundary of the vga
 
     wire wall;
-    obstacle_map om (.x(sx[8:0]), .y(fy[7:0]), .wall(wall)); // collision of a wall
+    obstacle_map om (.x(sx[9:0]), .y(fy[8:0]), .obs(obs), .wall(wall)); // collision of a wall
 
     wire signed [10:0] dxt = sx - stx, dyt = fy - sty, dxo = sx - sx0; //the relative coordinate to target
     
@@ -51,8 +52,8 @@ module curve_walker (
     assign eval_init = (state == S_INIT);
     assign eval_step = (state == S_WAIT) && tick;
     assign plot      = (state == S_FILL) && !off && !wall && !hit && !own;
-    assign px        = sx[8:0];
-    assign py        = fy[7:0];
+    assign px        = sx[9:0];
+    assign py        = fy[8:0];
     assign done      = (state == S_DONE);
 
     // ---------- FSM ----------
@@ -76,7 +77,7 @@ module curve_walker (
             end
 
             S_CALC: begin                         // y_int 这一拍才是新值
-                if (sx < 0 || sx > 11'sd319) begin
+                if (sx < 0 || sx > SCREEN_W-1) begin
                     result <= RES_OFF;
                     state  <= S_DONE;
                 end else begin

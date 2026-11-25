@@ -1,8 +1,8 @@
-// 200 ticks per second
+// 400 ticks per second (N = 125_000)
 // when instatiate use: RATE_N：rate_div #(.N(RATE_N)) ...；in simulation use: #(.N(4))
 // N>=2
 module rate_div #(
-    parameter N = 250_000 
+    parameter N = 125_000 
 ) (
     input clk,
     input resetn,

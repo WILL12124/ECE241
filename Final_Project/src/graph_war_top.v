@@ -5,6 +5,7 @@
 //                                        v                                       v
 //                                     game_ctrl ---- start_shot / start_draw / mux_sel / player ----
 //                                        |  pos_load -> position_gen -> p1y,p2y -> scene_drawer, walker
+//                                        |  pos_load -> obstacle_gen -> obs     -> scene_drawer, walker
 //   scene_drawer --+
 //                  +--> pixel_mux --> vga_adapter --> VGA
 //   curve_walker --+
@@ -15,7 +16,7 @@
 //
 // 参数 RATE / SHOW 只是为了仿真能改小：上板用默认值（manual 里的 RATE_N、SHOW_CYCLES）
 module graph_war_top #(
-    parameter RATE = 250_000,           // rate_div：每 RATE 个 cycle 走一列
+    parameter RATE = 125_000,           // rate_div：每 RATE 个 cycle 走一列
     parameter SHOW = 50_000_000         // game_ctrl：每发之后暂停 1 秒
 ) (
     input CLOCK_50,
@@ -95,15 +96,19 @@ module graph_war_top #(
     );
 
     // ---------------------------------------------------------------- 玩家位置
-    wire [7:0] p1y, p2y;
+    wire [8:0] p1y, p2y;
     position_gen positions (.clk(clk), .resetn(resetn), .pos_load(pos_load), .p1y(p1y), .p2y(p2y));
 
+    // ---------------------------------------------------------------- 障碍物：每局随机 3 个圆
+    wire [74:0] obs;
+    obstacle_gen obstacles (.clk(clk), .resetn(resetn), .pos_load(pos_load), .obs(obs));
+
     // 射击者 / 目标：player = 0 时 P1 向右射 P2，player = 1 时 P2 向左射 P1
-    wire [8:0] p1x = P1X, p2x = P2X;
-    wire [8:0] x0 = player ? p2x : p1x;
-    wire [7:0] y0 = player ? p2y : p1y;
-    wire [8:0] tx = player ? p1x : p2x;
-    wire [7:0] ty = player ? p1y : p2y;
+    wire [9:0] p1x = P1X, p2x = P2X;
+    wire [9:0] x0 = player ? p2x : p1x;
+    wire [8:0] y0 = player ? p2y : p1y;
+    wire [9:0] tx = player ? p1x : p2x;
+    wire [8:0] ty = player ? p1y : p2y;
 
     // ---------------------------------------------------------------- 曲线
     wire tick;
@@ -117,30 +122,30 @@ module graph_war_top #(
         .a(a), .b(b), .c(c), .y_int(y_int)
     );
 
-    wire [8:0] cpx;
-    wire [7:0] cpy;
+    wire [9:0] cpx;
+    wire [8:0] cpy;
     wire       cplot;
     curve_walker walker (
         .clk(clk), .resetn(resetn), .start(start_shot), .tick(tick), .dir(player),
-        .x0(x0), .y0(y0), .tx(tx), .ty(ty),
+        .x0(x0), .y0(y0), .tx(tx), .ty(ty), .obs(obs),
         .y_int(y_int), .eval_init(eval_init), .eval_step(eval_step),
         .px(cpx), .py(cpy), .plot(cplot),
         .done(shot_done), .result(result)
     );
 
     // ---------------------------------------------------------------- 场景
-    wire [8:0] sx, scolour;
-    wire [7:0] sy;
+    wire [9:0] sx;
+    wire [8:0] sy, scolour;
     wire       splot;
     scene_drawer scene (
         .clk(clk), .resetn(resetn), .start(start_draw), .mode(mode),
-        .p1y(p1y), .p2y(p2y),
+        .p1y(p1y), .p2y(p2y), .obs(obs),
         .x(sx), .y(sy), .colour(scolour), .plot(splot), .done(draw_done)
     );
 
     // ---------------------------------------------------------------- VGA
-    wire [8:0] vx, vcolour;
-    wire [7:0] vy;
+    wire [9:0] vx;
+    wire [8:0] vy, vcolour;
     wire       vplot;
     pixel_mux mux (
         .mux_sel(mux_sel), .player(player),
@@ -150,8 +155,8 @@ module graph_war_top #(
     );
 
     vga_adapter #(
-        .RESOLUTION("320x240"), .COLOR_DEPTH(9),
-        .BACKGROUND_IMAGE("black_320_9.mif")
+        .RESOLUTION("640x480"), .COLOR_DEPTH(9),
+        .BACKGROUND_IMAGE("black_640_9.mif")
     ) vga (
         .resetn(resetn), .clock(clk), .color(vcolour),
         .x(vx), .y(vy), .write(vplot),

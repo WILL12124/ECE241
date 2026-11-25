@@ -1,7 +1,7 @@
 // tb_position_gen: 测试随机位置生成器 position_gen
 //
-//   Test 1  reset 后 p1y = p2y = 120
-//   Test 2  pos_load 那一拍：p1y = 50 + lfsr[6:0]，p2y = 50 + lfsr[14:8]，并且都在 50..177
+//   Test 1  reset 后 p1y = p2y = 240
+//   Test 2  pos_load 那一拍：p1y = 100 + lfsr[7:0]，p2y = 100 + lfsr[15:8]，并且都在 100..355
 //   Test 3  没有 pos_load 时 p1y/p2y 保持不变
 //   Test 4  LFSR 周期刚好是 65535（taps 正确），中途不会变成 0
 //   Test 5  在不同时间 load 得到不同的位置（随机性）
@@ -16,15 +16,15 @@ module tb_position_gen;
     always #10 clk = ~clk;          // 50 MHz
 
     reg resetn, pos_load;
-    wire [7:0] p1y, p2y;
+    wire [8:0] p1y, p2y;
 
     position_gen dut (.clk(clk), .resetn(resetn), .pos_load(pos_load), .p1y(p1y), .p2y(p2y));
 
     integer errors = 0;
     integer i, k;
     reg [15:0] l;
-    reg [7:0] e1, e2, old1, old2;
-    reg [7:0] seen1 [0:7];
+    reg [8:0] e1, e2, old1, old2;
+    reg [8:0] seen1 [0:7];
     integer same;
 
     task check(input cond, input [511:0] msg);
@@ -39,15 +39,15 @@ module tb_position_gen;
         begin
             @(negedge clk);
             l = dut.lfsr;                       // 时钟沿之前的 lfsr
-            e1 = PY_MIN + l[6:0];
-            e2 = PY_MIN + l[14:8];
+            e1 = PY_MIN + l[7:0];
+            e2 = PY_MIN + l[15:8];
             pos_load = 1;
             @(negedge clk);
             pos_load = 0;
-            check(p1y == e1, "p1y != 50 + lfsr[6:0]");
-            check(p2y == e2, "p2y != 50 + lfsr[14:8]");
-            check(p1y >= PY_MIN && p1y <= PY_MAX, "p1y out of 50..177");
-            check(p2y >= PY_MIN && p2y <= PY_MAX, "p2y out of 50..177");
+            check(p1y == e1, "p1y != 100 + lfsr[7:0]");
+            check(p2y == e2, "p2y != 100 + lfsr[15:8]");
+            check(p1y >= PY_MIN && p1y <= PY_MAX, "p1y out of 100..355");
+            check(p2y >= PY_MIN && p2y <= PY_MAX, "p2y out of 100..355");
         end
     endtask
 
@@ -57,12 +57,12 @@ module tb_position_gen;
 
         // ---------- Test 1 ----------
         $display("Test 1: reset value");
-        check(p1y == PY_RESET && p2y == PY_RESET, "reset value is not 120");
+        check(p1y == PY_RESET && p2y == PY_RESET, "reset value is not 240");
         check(dut.lfsr == LFSR_SEED, "lfsr is not seed after reset");
         resetn = 1;
 
         // ---------- Test 2 ----------
-        $display("Test 2: pos_load picks 50 + lfsr bits");
+        $display("Test 2: pos_load picks 100 + lfsr bits");
         for (i = 0; i < 20; i = i + 1) begin
             repeat (i * 7 + 3) @(negedge clk);
             load_and_check;

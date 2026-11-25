@@ -5,21 +5,21 @@ module graph_war_m1_vga (
     input eval_init, eval_step,
     output signed [15:0] y_int,
     input start_draw, input [1:0] mode,
-    input [7:0] p1y, input [7:0] p2y, output draw_done,
+    input [8:0] p1y, input [8:0] p2y, input [74:0] obs, output draw_done,
     input mux_sel, input player,
-    input [8:0] px, input [7:0] py, input curve_plot,
+    input [9:0] px, input [8:0] py, input curve_plot,
     output [7:0] VGA_R, VGA_G, VGA_B,
     output VGA_HS, VGA_VS, VGA_BLANK_N, VGA_SYNC_N, VGA_CLK
 );
-    wire [8:0] x, colour;
-    wire [7:0] y;
+    wire [9:0] x;
+    wire [8:0] y, colour;
     wire plot;
-    wire [8:0] sx, sc;
-    wire [7:0] sy;
+    wire [9:0] sx;
+    wire [8:0] sy, sc;
     wire sp;
     scene_drawer scene (
         .clk(CLOCK_50), .resetn(resetn), .start(start_draw), .mode(mode),
-        .p1y(p1y), .p2y(p2y), .x(sx), .y(sy), .colour(sc),
+        .p1y(p1y), .p2y(p2y), .obs(obs), .x(sx), .y(sy), .colour(sc),
         .plot(sp), .done(draw_done)
     );
     pixel_mux pixels (
@@ -36,8 +36,8 @@ module graph_war_m1_vga (
     );
 
     vga_adapter #(
-        .RESOLUTION("320x240"), .COLOR_DEPTH(9),
-        .BACKGROUND_IMAGE("assets/black_320_9.mif")
+        .RESOLUTION("640x480"), .COLOR_DEPTH(9),
+        .BACKGROUND_IMAGE("assets/black_640_9.mif")
     ) vga (
         .resetn(resetn), .clock(CLOCK_50), .color(colour),
         .x(x), .y(y), .write(plot),

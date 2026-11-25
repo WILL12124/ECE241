@@ -1,7 +1,7 @@
 # Graph War — Project Design Manual
 
 ECE241 Final Project · Team：**Tony Zuo**（display & input）· **William Li**（math & game logic）
-Version 0.3.2 · 2026-11-11 · 状态：M1 的设计已冻结，未决事项见 §11，修订记录见文末
+Version 0.5 · 2026-11-25 · 状态：M1 的设计已冻结，未决事项见 §11，修订记录见文末
 
 > 这份 manual 是团队内部的 design spec。它规定每个 module **做什么**，以及 module 之间**如何连接**（port、编码、时序、FSM state、test case），让我们两个人可以并行开发，集成时不出意外。这里**故意不放完整的 Verilog**：按照课程的 AI policy，所有代码必须由我们自己编写，并且自己能讲清楚。见 §12。
 
@@ -28,7 +28,7 @@ Version 0.3.2 · 2026-11-11 · 状态：M1 的设计已冻结，未决事项见 
 
 ## 1. 游戏概述
 
-两名玩家站在 320×240 屏幕的两侧，中间有固定的障碍物，双方轮流行动。轮到你时，输入两个系数 `a` 和 `b`，按 **Enter**，FPGA 就会画出函数
+两名玩家站在 640×480 屏幕的两侧，中间有 3 个圆形障碍物（每局随机摆放），双方轮流行动。轮到你时，输入两个系数 `a` 和 `b`，按 **Enter**，FPGA 就会画出函数
 
 ```
 y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值，见 §5）
@@ -36,7 +36,7 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 
 的图像。曲线从你的位置出发，每次向对手方向前进一列（`t` = 已经前进的列数）。这一发：
 
-- **命中（hit）**：曲线碰到对手的 9×9 方块 → 射击者得 1 分，双方的高度重新随机；
+- **命中（hit）**：曲线碰到对手的 17×17 方块 → 射击者得 1 分，进入新的一局：双方的高度和障碍物都重新随机；
 - **未命中（miss）**：曲线撞到障碍物，或者离开屏幕。
 
 每发之后暂停 1 秒，然后轮到另一名玩家。**未命中的曲线会一直留在屏幕上**，方便双方参考上一发调整系数；直到有人命中、进入新的一局，屏幕才重画清空。**先命中 3 次的玩家获胜。**
@@ -57,7 +57,7 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 
 ### 玩家能看到什么
 
-- **VGA**（“夜空”配色）：深夜蓝背景；P1 = 天蓝色方块（左侧），P2 = 珊瑚色方块（右侧）；石板灰障碍物；P1 的曲线为浅青色，P2 的为杏黄色。游戏结束时，整个屏幕填满获胜者的颜色。
+- **VGA**（“夜空”配色）：深夜蓝背景；P1 = 天蓝色方块（左侧），P2 = 珊瑚色方块（右侧）；石板灰圆形障碍物；P1 的曲线为浅青色，P2 的为杏黄色。游戏结束时，整个屏幕填满获胜者的颜色。
 - **HEX5 / HEX4**：P1 比分 / P2 比分。
 - **HEX3..HEX0**：当前玩家选中的系数，显示正负号和 3 位十进制数字（例如 `- 1 2 5`）。
 - **LEDR**：轮到谁、选中了哪个系数、命中闪烁（§6.9）。
@@ -70,16 +70,16 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 |---|---|---|---|
 | D1 | 函数形式 | 目前是 `y = a'·t² + b'·t`；datapath 按 `+ c'·t³` 设计 | Forward difference 只需要 adder。多一个三阶差分寄存器几乎没有成本，以后加 cubic 只是小改动（§10） |
 | D2 | Evaluator 接口 | Evaluator 和 curve walker 是**两个独立的 module**，通过 `init/step/y_int` 约定连接 | 以后的 `func_eval_sin` 可以直接替换进来，不用改 walker（§10） |
-| D3 | 分辨率 | **320×240，9-bit colour**（每个通道 3 bit）；**已确认 `vga_adapter` 支持（2026-11-11）** | 曲线更细腻；frame buffer = 76,800 × 9 = 691 Kbit，约占片上 M10K 的 17% |
-| D4 | 系数范围 | 有符号十进制 **−999…+999**（11-bit two's complement） | 3 位数字足够精细地瞄准（在远端每改 1 单位约移动 1–2 px，§5.3） |
-| D5 | Fixed point | 40-bit signed，**24 位小数**（Q15.24） | t²、t 以及（以后的）t³ 项共用一种格式；曲线在屏幕上时不会溢出 |
-| D6 | 障碍物 | 3 个固定矩形，用组合逻辑 `obstacle_map` 实现 | 简单，测试结果确定；ROM 地图作为 stretch goal |
-| D7 | 胜负规则 | 先命中 3 次获胜；每次命中后用 LFSR 重新随机位置 | 演示时一局不会太长 |
+| D3 | 分辨率 | **640×480，9-bit colour**（每个通道 3 bit）；`vga_adapter` 原生支持（2026-11-25 从 320×240 改为 640×480，所有坐标 ×2） | 曲线更细腻；frame buffer = 307,200 × 9 = 2.76 Mbit，约占片上 M10K（约 4.07 Mbit）的 68% |
+| D4 | 系数范围 | 有符号十进制 **−999…+999**（11-bit two's complement） | 3 位数字足够精细地瞄准（在远端每改 1 单位约移动 2.5–4.5 px，目标 17 px，§5.3） |
+| D5 | Fixed point | 42-bit signed，**26 位小数**（Q15.26） | t²、t 以及（以后的）t³ 项共用一种格式；曲线在屏幕上时不会溢出 |
+| D6 | 障碍物 | **3 个圆**，每局开始时由 `obstacle_gen` 随机摆放（规则见 §4.5）；`obstacle_map` 用组合逻辑判断 pixel 是否在圆内 | 每局地形都不一样，更耐玩。生成器一直在后台运行，`pos_load` 当拍就有一张现成的合法地图，`game_ctrl` 不用改。（2026-11-25 从 3 个固定矩形改为随机圆形） |
+| D7 | 胜负规则 | 先命中 3 次获胜；每次命中后用 LFSR 重新随机位置和障碍物 | 演示时一局不会太长 |
 | D8 | 信息显示 | 只用 HEX + LEDR（VGA 上不显示文字） | 省掉 font ROM，不放在关键路径上。**这一点改动了 proposal 第 12 周的“在 VGA 上画系数”**：Tony 第 12 周的任务改为胜利画面填色 + BCD 显示（§8） |
-| D9 | 陡峭曲线的断点 | Walker 在相邻两点之间纵向补线（`FILL`），并对每个补出来的 pixel 做碰撞检测。**优先级低于计分和双人循环** | 屏幕内每列最多跳约 9 px，障碍物最窄 30 px，不补线也跳不过障碍物；随机 2 万发里只有 1 发的命中结果不同。`FILL` 主要让曲线连续好看，M1 只画点 |
+| D9 | 陡峭曲线的断点 | Walker 在相邻两点之间纵向补线（`FILL`），并对每个补出来的 pixel 做碰撞检测。**优先级低于计分和双人循环** | 圆形障碍物的上下边缘很薄，不补线时每列只查一个点，陡的曲线可能从边缘穿过去；`FILL` 对每个经过的 pixel 都做检查，判定准确，曲线也连续。M1 只画点（当时是矩形障碍物，不补线也穿不过去） |
 | D10 | 备用输入 | Debug mode：系数来自 `SW[7:0]`，用 `KEY3` 发射 | M1 在接好键盘之前就能运行；演示当天键盘出问题也能救场 |
 | D11 | 未命中的曲线 | **留在屏幕上**，直到下一次命中才重画清屏 | 玩家能看到上一发的轨迹来微调系数；未命中后不用重画，FSM 少一条路径。碰撞只看 `obstacle_map`，不读显存，所以旧曲线不影响判定 |
-| D12 | 射击者自己的方块 | 曲线经过 `|sx − x0| ≤ PR` 的列时只做检查、不画 | 否则曲线前 4 列会画在自己的方块上；因为 D11，这些像素会一直留着 |
+| D12 | 射击者自己的方块 | 曲线经过 `|sx − x0| ≤ PR` 的列时只做检查、不画 | 否则曲线前 8 列会画在自己的方块上；因为 D11，这些像素会一直留着 |
 
 ---
 
@@ -100,6 +100,7 @@ flowchart LR
     PG["position_gen<br/>LFSR (Will)"] -->|p1y, p2y| CW
     PG -->|p1y, p2y| SD
     GC -->|start_draw, mode| SD["scene_drawer<br/>(Tony)"]
+    OG["obstacle_gen<br/>LFSR (Will)"] -->|obs| OM
     OM["obstacle_map (Will)"] -.->|wall| CW
     OM -.->|wall| SD
     SD -->|x, y, colour, plot| MX["pixel_mux<br/>(Tony)"]
@@ -111,7 +112,7 @@ flowchart LR
     ST --> HEX["HEX5..0, LEDR"]
 ```
 
-**一个回合的数据流：** （只在新一局开始时）`game_ctrl` 让 `scene_drawer` 重画场景，同时清掉所有旧曲线 → 启用 `coef_entry` → 收到 `fire` 后启动 `curve_walker` → walker 每个 `tick` 让 `func_eval_poly` 前进一步，换算成屏幕 y，补线并逐 pixel 做碰撞检测，再经 `pixel_mux` 送到 VGA → 回报 `done` + `result` → `game_ctrl` 更新比分并交换回合。未命中时不重画，直接进入下一名玩家的输入。
+**一个回合的数据流：** （只在新一局开始时）`position_gen` 和 `obstacle_gen` 换一组新的位置和障碍物，`game_ctrl` 让 `scene_drawer` 重画场景，同时清掉所有旧曲线 → 启用 `coef_entry` → 收到 `fire` 后启动 `curve_walker` → walker 每个 `tick` 让 `func_eval_poly` 前进一步，换算成屏幕 y，补线并逐 pixel 做碰撞检测，再经 `pixel_mux` 送到 VGA → 回报 `done` + `result` → `game_ctrl` 更新比分并交换回合。未命中时不重画，直接进入下一名玩家的输入。
 
 **任何时刻只有一个模块在写 VGA。** `mux_sel` 由 `game_ctrl` 控制，scene drawer 和 walker 不会同时运行。
 
@@ -124,23 +125,23 @@ flowchart LR
 - Reset：`resetn` = `KEY[0]`，在 top level 经过 **2-flop synchroniser**；每个 module 内都是**同步、active-low** reset。
 - **Pulse** = 恰好拉高 1 个 cycle（`start_*`、`done`、`fire`、`tick`、`key_ev`、`eval_init`、`eval_step`）。
 - 一般的 pulse 写成寄存器输出（晚一拍）也可以，因为对方是等 `done` 的。**例外：`curve_walker` 送给 evaluator 的 `eval_init`、`eval_step` 必须是组合输出**（由当前 state 和 `tick` 直接译码），否则时序会错一拍，见 §6.2。
-- **有符号运算**：只要表达式里有一个 unsigned 操作数，Verilog 就会把整个表达式当作 unsigned 计算。凡是可能出现负数的比较或减法，所有操作数都要先扩展成 signed（坐标用 `SXY_W` = 11 bit），例如 `$signed({3'b0, y0})`。
+- **有符号运算**：只要表达式里有一个 unsigned 操作数，Verilog 就会把整个表达式当作 unsigned 计算。凡是可能出现负数的比较或减法，所有操作数都要先扩展成 signed（坐标用 `SXY_W` = 11 bit），例如 `$signed({2'b0, y0})`。
 - Handshake：master 发出 `start` pulse；slave 执行，之后发出 `done` pulse。结果输出从 `done` 起保持有效，直到下一次 `start`。
 - 按键（`KEY1..3`）是 active-low。每个按键先 synchronise，再做 edge detect，变成按下时 1 个 cycle 的 pulse。
 
 ### 4.2 屏幕坐标
 | Signal | 位宽 | 范围 | 说明 |
 |---|---|---|---|
-| `x` | `[8:0]` | 0…319 | 原点在左上角 |
-| `y` | `[7:0]` | 0…239 | **屏幕 y 向下增大**；数学上的 y 向上增大 |
+| `x` | `[9:0]` | 0…639 | 原点在左上角 |
+| `y` | `[8:0]` | 0…479 | **屏幕 y 向下增大**；数学上的 y 向上增大 |
 | 内部 signed x/y | `[10:0]` signed | −1024…1023 | 需要检测越界的地方使用 |
 
 ### 4.3 颜色 — `colour[8:0] = {R[2:0], G[2:0], B[2:0]}`
 | 名称 | 值 | 用途 |
 |---|---|---|
-| `C_BG` | `9'b000_000_001` | 背景（深夜蓝） |
-| `C_P1` | `9'b001_101_111` | P1 方块（天蓝） |
-| `C_P2` | `9'b111_011_010` | P2 方块（珊瑚） |
+| `C_BG` | `9'b000_001_001` | 背景（深夜蓝，#0B132B） |
+| `C_P1` | `9'b010_101_101` | P1 方块（青绿，#5BC0BE） |
+| `C_P2` | `9'b111_010_010` | P2 方块（橙红，#FF5B42） |
 | `C_OBS` | `9'b010_010_011` | 障碍物（石板灰） |
 | `C_CURVE1` | `9'b100_111_111` | P1 曲线（浅青） |
 | `C_CURVE2` | `9'b111_110_011` | P2 曲线（杏黄） |
@@ -150,19 +151,30 @@ flowchart LR
 ### 4.4 几何参数
 | 常量 | 值 |
 |---|---|
-| `P1X` / `P2X` | 16 / 303（方块中心） |
-| 玩家方块 | 9×9，中心 ± 4（`PR = 4`） |
-| 玩家 y 范围 | 50…177（`50 + lfsr[6:0]`） |
-| 命中判定 | `|px − tx| ≤ 4 && |py − ty| ≤ 4` |
+| `P1X` / `P2X` | 32 / 607（方块中心） |
+| 玩家方块 | 17×17，中心 ± 8（`PR = 8`） |
+| 玩家 y 范围 | 100…355（`100 + lfsr[7:0]`） |
+| 命中判定 | `|px − tx| ≤ 8 && |py − ty| ≤ 8` |
 
-### 4.5 障碍物（half-open 区间 `[x0, x1) × [y0, y1)`）
-| # | x | y |
+### 4.5 障碍物（3 个圆，每局随机）
+圆 `i`（0…2）打包在 `obs[25i+24 : 25i] = {r[5:0], cy[8:0], cx[9:0]}`，整条 bus 是 `obs[74:0]`。
+
+**在圆里：** `(x − cx)² + (y − cy)² ≤ r·(r+1)`。这等于半径 r + 0.5 的圆：左右最边上的 pixel 正好是 `cx ± r`，而且比 `≤ r²` 更圆（`≤ r²` 在上下左右四个方向各凸出一个孤立的 pixel）。
+
+**生成规则**（`obstacle_gen`，§6.12；每局开始时换一次）：
+
+| 规则 | 值 | 常量 |
 |---|---|---|
-| O1 | 100…139 | 120…199 |
-| O2 | 180…209 | 40…99 |
-| O3 | 230…259 | 150…239 |
+| 个数 | 3 | `OBS_N` |
+| 半径 | 30…60 | `OBS_R_MIN`、`OBS_R_MAX` |
+| 整个圆的 x 范围 | 100…539（两侧玩家方块外各留约 60 px；100 和 539 关于屏幕中线对称） | `OBS_X_MIN`、`OBS_X_MAX` |
+| 圆心 y | 0…479（圆可以被上下边切掉一部分） | |
+| 任意两个圆 | 圆心距离 ≥ r₁ + r₂ + 10（不重叠，中间留空） | `OBS_GAP` |
+| 和两人之间的直线 | 不检查，纯随机 | |
 
-玩家所在的列（x 12…20 和 299…307）不会和任何障碍物重叠，所以随机出来的高度总是合法的。
+Reset 后的第一局用固定地图 `OBS_DEFAULT`：(240, 320) r = 50、(390, 140) r = 45、(480, 380) r = 40。
+
+玩家所在的列（x 24…40 和 599…615）在 100…539 之外，所以障碍物永远不会盖住玩家，随机出来的高度总是合法的。随机地图也不会把路完全堵死：在 300 组随机地图 + 随机位置上检查过，每组都有能命中的系数（附录 B）。
 
 ### 4.6 系数
 - 存储方式：在 `coef_entry` 内部用 sign + magnitude 存储（`neg`，`mag[9:0]`，0…999）。对外输出为 11-bit two's complement 的 `a`、`b`、`c`。
@@ -172,14 +184,16 @@ flowchart LR
 
 ## 5. 曲线数学
 
-### 5.1 缩放（系数 → 每列的单位，Q15.24）
-| 项 | 实际值 | 寄存器值（×2²⁴） | 含义 |
+### 5.1 缩放（系数 → 每列的单位，Q15.26）
+| 项 | 实际值 | 寄存器值（×2²⁶） | 含义 |
 |---|---|---|---|
-| `A` | `a · 2⁻¹⁶` px/col² | `a <<< 8` | `a = −100` → 屏幕上一条平缓、开口向下的弧线 |
-| `B` | `b · 2⁻⁷` px/col | `b <<< 17` | `b = 128` → 斜率 1（45°）；最大约 7.8 |
-| `C` | `c · 2⁻²⁴` px/col³ | `c` | 保留（cubic） |
+| `A` | `a · 2⁻¹⁷` px/col² | `a <<< 9` | `a = −100` → 屏幕上一条平缓、开口向下的弧线 |
+| `B` | `b · 2⁻⁷` px/col | `b <<< 19` | `b = 128` → 斜率 1（45°）；最大约 7.8 |
+| `C` | `c · 2⁻²⁶` px/col³ | `c` | 保留（cubic） |
 
-`<<<` 作用在 sign-extend 后的 40-bit 值上。11-bit 系数要**先** sign-extend 到 40 bit，**再**移位。
+`<<<` 作用在 sign-extend 后的 42-bit 值上。11-bit 系数要**先** sign-extend 到 42 bit，**再**移位。
+
+和 320×240 时相比：pixel 边长减半，所以一次项不变、二次项 ÷2、三次项 ÷4。同样的 `a, b, c` 在屏幕上画出的曲线形状和以前一样（误差 ≤ 1 px）。
 
 ### 5.2 Forward difference（不用乘法器）
 对 `y(t) = C t³ + A t² + B t`，`y(0) = 0`：
@@ -193,11 +207,11 @@ flowchart LR
 
 三个更新在**同一个 clock edge** 发生，用的都是*旧值*（non-blocking assignment）。走了 `k` 步之后，`Y = y(k)`，在 fixed point 下是精确的。`C = 0` 时就退化为二次函数（`D3 = 0`）。`6C = (C<<2) + (C<<1)`。
 
-整数部分：`y_int = Y[39:24]`。它等于 `Y >>> 24`（arithmetic shift，向下取整）截成 16 bit，但直接取位段不依赖 signed 声明，不容易写错。屏幕行：`ny = y0 − y_int`（signed 运算，见 §4.1）。
+整数部分：`y_int = Y[41:26]`。它等于 `Y >>> 26`（arithmetic shift，向下取整）截成 16 bit，但直接取位段不依赖 signed 声明，不容易写错。屏幕行：`ny = y0 − y_int`（signed 运算，见 §4.1）。
 
 ### 5.3 为什么这样缩放
-- 在远端（`t ≈ 287`），`a` 每改 1，终点移动约 1.3 px；`b` 每改 1，终点移动约 2.2 px。目标方块是 9 px，所以瞄准足够精细，又不会太繁琐。
-- `Y` 不会溢出：一旦 `|y_int| > 240`，walker 就停止，所以 `|Y| < 2³³`，远在 40 bit 以内。
+- 在远端（`t ≈ 575`），`a` 每改 1，终点移动约 2.5 px；`b` 每改 1，终点移动约 4.5 px。目标方块是 17 px，所以瞄准足够精细，又不会太繁琐。
+- `Y` 不会溢出：一旦 `|y_int| > 480`，walker 就停止，所以 `|Y| < 2³⁵`，远在 42 bit 以内。
 - 用于调试和调平衡的命中示例见附录 B。
 
 ---
@@ -215,7 +229,7 @@ flowchart LR
 | `eval_init` | in | 1 | pulse：根据 `a, b, c` 载入初始差分 |
 | `eval_step` | in | 1 | pulse：`t` 加 1 |
 | `a`, `b`, `c` | in | 11 signed | 系数；从 `eval_init` 到这一发结束必须保持稳定 |
-| `y_int` | out | 16 signed | `Y[39:24]`（`Y` 寄存器的位段，组合输出）；在 `eval_init`/`eval_step` 那一拍的时钟沿更新 `Y`，所以**下一个 cycle** 有效 |
+| `y_int` | out | 16 signed | `Y[41:26]`（`Y` 寄存器的位段，组合输出）；在 `eval_init`/`eval_step` 那一拍的时钟沿更新 `Y`，所以**下一个 cycle** 有效 |
 
 行为：见 §5.2，此外什么都不做，也不需要知道屏幕的任何信息。
 **约定（以后的 evaluator 都要遵守）：** `eval_init` 之后 `y_int = 0`；第 n 次 `eval_step` 之后的下一个 cycle，`y_int = floor(f(n))`。
@@ -229,50 +243,54 @@ flowchart LR
 | `start` | in | 1 | 来自 `game_ctrl` 的 pulse |
 | `tick` | in | 1 | 来自 `rate_div`：每个 tick 前进一列 |
 | `dir` | in | 1 | 0 = 向右（P1），1 = 向左（P2） |
-| `x0`, `y0` | in | 9, 8 | 射击者中心 |
-| `tx`, `ty` | in | 9, 8 | 目标中心 |
+| `x0`, `y0` | in | 10, 9 | 射击者中心 |
+| `tx`, `ty` | in | 10, 9 | 目标中心 |
+| `obs` | in | 75 | 当前这一局的障碍物（§4.5），射击期间不变 |
 | `eval_init`, `eval_step` | out | 1 | 送给 evaluator；**组合输出**：`eval_init = (state==INIT)`，`eval_step = (state==WAIT_TICK) && tick` |
 | `y_int` | in | 16 signed | 来自 evaluator |
-| `px`, `py` | out | 9, 8 | 要画的 pixel |
+| `px`, `py` | out | 10, 9 | 要画的 pixel |
 | `plot` | out | 1 | 本 cycle 画 `(px, py)` |
 | `done` | out | 1 | 这一发结束时的 pulse |
 | `result` | out | 2 | `2'b00` 出界，`2'b01` 撞墙，`2'b10` 命中；从 `done` 起有效 |
 
 内部寄存器：`sx`（11-bit signed 列号）、`cy`（上一次画到的行，11-bit signed）、`fy`（正在补的行，11-bit signed）、`step`（±1）。
 内部 wire：`ny = $signed({3'b0, y0}) − y_int`（这一列的目标行，11-bit signed）。**`ny` 必须是 wire**：`CALC` 当拍就要用它算 `fy`；`y_int` 在下一次 `eval_step` 之前保持不变，所以 `FILL` 期间 `ny` 也稳定。
-碰撞比较（`|fy − ty| ≤ PR`、`|sx − tx| ≤ PR`、`|sx − x0| ≤ PR`）全部用 signed 11-bit 计算。内部自己例化一个 `obstacle_map`。
+碰撞比较（`|fy − ty| ≤ PR`、`|sx − tx| ≤ PR`、`|sx − x0| ≤ PR`）全部用 signed 11-bit 计算。内部自己例化一个 `obstacle_map`，把 `obs` 接过去。
 
 | State | 动作 | 下一状态 |
 |---|---|---|
 | `IDLE` | 等待 | `start` → `INIT` |
 | `INIT` | `eval_init=1`；`sx←x0`；`cy←y0` | `WAIT_TICK` |
 | `WAIT_TICK` | 收到 `tick` 时：`eval_step=1`；`sx←sx±1` | `CALC` |
-| `CALC` | `ny = y0 − y_int`；若 `sx` 不在 0…319 → result=出界；否则 `fy ← (ny==cy) ? cy : cy+step`（`step = sign(ny−cy)`） | `DONE` 或 `FILL` |
+| `CALC` | `ny = y0 − y_int`；若 `sx` 不在 0…639 → result=出界；否则 `fy ← (ny==cy) ? cy : cy+step`（`step = sign(ny−cy)`） | `DONE` 或 `FILL` |
 | `FILL` | **按以下顺序**检查 pixel `(sx, fy)`：出界 → `DONE`；撞墙 → `DONE`；命中 → `DONE`；否则若 `|sx − x0| > PR`（不在自己的方块里）则 `plot=1`。若 `fy==ny`：`cy←ny` → `WAIT_TICK`；否则 `fy←fy+step`（停留在 `FILL`） | |
 | `DONE` | `done=1` | `IDLE` |
 
 说明：
 - 需要 `CALC` 这个 state，是因为 `Y` 在 `WAIT_TICK` 那一拍的时钟沿才更新，`y_int` 下一个 cycle 才有效。**这要求 `eval_step` 是组合输出**：如果在 always 块里用 `<=` 把它写成寄存器，它会晚一拍、在 `CALC` 那一拍才拉高，`CALC` 读到的就是旧值，整条曲线错开一列。
-- `FILL` 每个 clock 处理一个 pixel。即使一次跳 240 px，也只需要 240 个 cycle（4.8 µs），远小于一个 tick。
+- `FILL` 每个 clock 处理一个 pixel。即使一次跳 480 px，也只需要 480 个 cycle（9.6 µs），远小于一个 tick。
 - **M1 简化：** 不补线，每列只检查并画 `(sx, ny)`（检查顺序同 `FILL`，自己方块内同样不画）。`FILL` 在双人循环和计分完成之后再加（§8）。golden model 用 `--nofill` 生成 M1 的期望值（附录 B）。
 - 第一列是 `x0 ± 1`，所以曲线不会“命中”射击者自己。
 
 ### 6.3 `obstacle_map` [Will] — comb.
 | Port | 方向 | 位宽 | 说明 |
 |---|---|---|---|
-| `x`, `y` | in | 9, 8 | |
-| `wall` | out | 1 | `(x, y)` 在 O1、O2 或 O3 内时为 1（§4.5） |
+| `x`, `y` | in | 10, 9 | |
+| `obs` | in | 75 | 3 个圆（§4.5） |
+| `wall` | out | 1 | `(x, y)` 在任意一个圆内时为 1 |
+
+每个圆：`dx = |x − cx|`，`dy = |y − cy|`，`d² = dx² + dy²`（20 bit），和 `r·(r+1)`（12 bit）比较。用绝对值是为了让所有运算都是 unsigned，避免 signed / unsigned 混在一起（§4.1）。每个实例有 6 个 10-bit 平方和 3 个 6-bit 小乘法，Quartus 会用 DSP block 实现。
 
 共两个实例：`scene_drawer` 和 `curve_walker` 里各一个。
 
 ### 6.4 `rate_div` [Will]
-参数 `N`（默认 250,000 → 每秒 200 列，约 1.5 秒横穿屏幕）。输出 `tick` 每 `N` 个 cycle 发一次 pulse。仿真时用 `N = 4`。
+参数 `N`（默认 125,000 → 每秒 400 列，约 1.6 秒横穿屏幕）。输出 `tick` 每 `N` 个 cycle 发一次 pulse。仿真时用 `N = 4`。
 
 ### 6.5 `position_gen` [Will]
 - 16-bit Fibonacci LFSR（taps 16, 14, 13, 11；seed `16'hACE1`），**每个 cycle 都在运行**，`pos_load` 出现的时间取决于玩家操作，所以能得到随机性。
-- 收到 `pos_load` pulse 时：`p1y ← 50 + lfsr[6:0]`，`p2y ← 50 + lfsr[14:8]`。
-- Reset 时：`p1y = p2y = 120`。
-- 输出 `p1y`、`p2y`（8-bit）。`P1X`/`P2X` 是 `params.vh` 中的常量。
+- 收到 `pos_load` pulse 时：`p1y ← 100 + lfsr[7:0]`，`p2y ← 100 + lfsr[15:8]`。
+- Reset 时：`p1y = p2y = 240`。
+- 输出 `p1y`、`p2y`（9-bit）。`P1X`/`P2X` 是 `params.vh` 中的常量。
 
 ### 6.6 `ps2_decoder` [Tony]
 把 `PS2_Controller` 送来的原始 byte stream 整理成干净的**按键事件**。
@@ -326,19 +344,20 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 在 `enable` 的上升沿（每个回合开始时），`field` 复位为 `a`。
 
 ### 6.8 `scene_drawer` [Tony]
-用 raster scan 重画整个屏幕：76,800 个 pixel，每 cycle 一个（约 1.54 ms）。
+用 raster scan 重画整个屏幕：307,200 个 pixel，每 cycle 一个（约 6.1 ms）。
 
 | Port | 方向 | 位宽 | 说明 |
 |---|---|---|---|
 | `start` | in | 1 | pulse |
 | `mode` | in | 2 | 0 = 普通场景，1 = 全屏填 `C_P1`（P1 获胜），2 = 全屏填 `C_P2`（P2 获胜） |
-| `p1y`, `p2y` | in | 8 | |
-| `x`, `y`, `colour`, `plot` | out | 9, 8, 9, 1 | `plot = busy` |
+| `p1y`, `p2y` | in | 9 | |
+| `obs` | in | 75 | 当前这一局的障碍物（§4.5）；只在 `pos_load` 时改变，扫屏期间不变，所以不用锁存 |
+| `x`, `y`, `colour`, `plot` | out | 10, 9, 9, 1 | `plot = busy` |
 | `done` | out | 1 | 画完最后一个 pixel 后的 pulse |
 
 **在 `start` 时锁存 `mode`**（以及 `p1y`、`p2y`），整个扫屏过程都用锁存的值。`game_ctrl` 给出的 `mode` 只保证在 `start` 那一拍有效。
 颜色优先级（由当前 `x, y` 组合逻辑得出）：P1 方块 → P2 方块 → 障碍物 → 背景。
-计数方式：`x` 从 0 数到 319，回绕时 `y+1`；画完 `(319, 239)` 后结束。
+计数方式：`x` 从 0 数到 639，回绕时 `y+1`；画完 `(639, 479)` 后结束。
 
 ### 6.9 `status_display` [Tony] — comb. + 少量寄存器
 | 输出 | 内容 |
@@ -358,7 +377,7 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 ### 6.11 `game_ctrl` [Will]
 | State | `mux_sel` | 输出 / 动作 | 下一状态 |
 |---|---|---|---|
-| `S_NEW_ROUND` | 0 | `pos_load=1` | `S_DRAW` |
+| `S_NEW_ROUND` | 0 | `pos_load=1`（`position_gen` 换位置，`obstacle_gen` 换地图） | `S_DRAW` |
 | `S_DRAW` | 0 | `start_draw=1`，`mode=MODE_SCENE` | `S_WAIT_DRAW` |
 | `S_WAIT_DRAW` | 0 | | `draw_done` → `S_INPUT` |
 | `S_INPUT` | 1 | `input_en=1` | `fire` → `S_SHOOT` |
@@ -374,6 +393,25 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 输出：`player`、`score1`、`score2`、`mux_sel`、`mode`、`input_en`、`start_draw`、`start_shot`、`pos_load`、`last_hit`、`game_over`。
 `dir = player`；walker 的 `x0/y0 = player ? (P2X, p2y) : (P1X, p1y)`；`tx/ty` 取另一方。
+
+### 6.12 `obstacle_gen` [Will]
+每局开始时给出一张新的随机障碍物地图（§4.5）。
+
+| Port | 方向 | 位宽 | 说明 |
+|---|---|---|---|
+| `clk`, `resetn` | in | 1 | |
+| `pos_load` | in | 1 | 来自 `game_ctrl` 的 pulse（和 `position_gen` 用同一个） |
+| `obs` | out | 75 | 当前这一局的地图，只在 `pos_load` 之后改变 |
+
+**一直在后台生成。** 内部有两份地图：`ready` 是最近一次生成完的合法地图，`obs` 是这一局正在用的。收到 `pos_load` 时 `obs ← ready`。Reset 时两份都是 `OBS_DEFAULT`，所以任何时刻 `ready` 都是合法的，`game_ctrl` 不用等它。和 `position_gen` 一样，`pos_load` 什么时候来取决于玩家，所以拿到哪张地图是随机的。
+
+**生成方法（rejection sampling，一次放一个圆）：**
+- 32-bit Fibonacci LFSR（taps 32, 22, 2, 1；seed `32'h2545F491`），每个 cycle 走一步。
+- 每 32 个 cycle 取一次候选：`r = 30 + lfsr[4:0]`（30…61），`cx = 100 + lfsr[13:5]`（100…611），`cy = lfsr[22:14]`（0…511）。隔 32 拍取一次，LFSR 的 bit 全部换过一遍，前后两个候选不相关。
+- 候选先存进寄存器，下一拍再判断（判断用的乘法不直接接在 LFSR 后面）。合法的条件：`r ≤ 60`，`cx − r ≥ 100`，`cx + r ≤ 539`，`cy ≤ 479`，并且和这张地图里已经放好的每个圆都满足 `(Δx)² + (Δy)² ≥ (r₁ + r₂ + 10)²`。
+- 合法就放进第 `idx` 个位置，`idx + 1`；不合法就丢掉，等下一个候选。3 个都放好后写进 `ready`，`idx` 回到 0，开始生成下一张。
+
+**速度：** 仿真 10 万张地图，平均 185 个 cycle（3.7 µs）一张，最长 832 个 cycle。两次 `pos_load` 之间至少要画一屏（307,200 个 cycle），所以每局一定拿到新地图。不会卡住：圆心的 x 范围至少 320 px 宽，而一个圆“禁止别的圆心进入”的范围直径最多 260 px（(60 + 60 + 10) × 2），放好 2 个圆以后一定还有地方放第 3 个。
 
 ---
 
@@ -391,7 +429,7 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 | `HEX5..HEX0`, `LEDR[9:0]` | 见 §6.9 |
 | `VGA_R/G/B[7:0]`, `VGA_HS`, `VGA_VS`, `VGA_BLANK_N`, `VGA_SYNC_N`, `VGA_CLK` | `vga_adapter` |
 
-`vga_adapter` 参数：`RESOLUTION = "320x240"`，`MONOCHROME = "FALSE"`，`BITS_PER_COLOUR_CHANNEL = 3`，`BACKGROUND_IMAGE` = 一个全黑的 320×240 `.mif`。320×240、9-bit colour 已确认支持（2026-11-11）。参数名和 port 名以课程实际提供的 adapter 文件为准。
+`vga_adapter` 参数：`RESOLUTION = "640x480"`，`MONOCHROME = "FALSE"`，`BITS_PER_COLOUR_CHANNEL = 3`，`BACKGROUND_IMAGE` = 一个全黑的 640×480 `.mif`（`quartus/black_640_9.mif`）。2026-11-25 从 320×240 改为 640×480。参数名和 port 名以课程实际提供的 adapter 文件为准。
 
 ---
 
@@ -423,10 +461,11 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 | Module | Test case（必须通过） |
 |---|---|
 | `func_eval_poly` | `a=b=0` → `y_int` 始终为 0；`b=128, a=0` → `y_int = t`；`a=−100, b=300`，走 300 步 → 每个 `t` 都和 golden model 一致；负系数；运行中途 reset |
-| `curve_walker` | 从 (16,150) 水平射击 → 画了 79 个 pixel 后在第 100 列 `wall`（第 17–20 列在自己方块内，不画）；陡峭射击 → 从顶部 `off-screen`；已知命中的系数组合（附录 B）→ `hit`，pixel 数与表中对应的 fill / nofill 列一致；`dir=1` 的镜像情况；`eval_step` 和 `y_int` 的时序：`CALC` 读到的是这一步的新值；补线时：相邻两个画出的 pixel 之间纵向间隔不超过 1 px |
+| `curve_walker` | 测试地图里圆 0 = (250, 240) r = 50：从 (32,240) 水平射击 → 画了 159 个 pixel 后在第 200 列 `wall`（第 33–40 列在自己方块内，不画）；从 (32,200) 水平射击 → 打在圆弧上，第 220 列 `wall`，179 个 pixel；陡峭射击 → 从顶部 `off-screen`；已知命中的系数组合（附录 B）→ `hit`，pixel 数与表中对应的 fill / nofill 列一致；`dir=1` 的镜像情况；`eval_step` 和 `y_int` 的时序：`CALC` 读到的是这一步的新值；补线时：相邻两个画出的 pixel 之间纵向间隔不超过 1 px |
 | `m1_ctrl` | `KEY1`/`KEY2` 正确载入 `4·SW`；`KEY3` → 先 `start_draw`，`draw_done` 之后才 `start_shot`；`mux_sel` 在重画期间为 0、射击期间为 1 |
-| `obstacle_map` | 每个矩形的角和边（内侧 / 外侧一个 pixel） |
-| `scene_drawer` | `plot` 恰好 76,800 个 cycle；`done` 只出现一次；方块和障碍物边缘的颜色正确；mode 1/2 是纯色填充；`mode` 只在 `start` 那一拍有效时仍然整屏都按该 mode 画 |
+| `obstacle_map` | 每个圆的圆心和上下左右最边上的 pixel → 1，再往外一个 pixel → 0；全屏逐点和公式比较；pixel 总数 = 三个圆的面积之和（不重叠）；被屏幕上下边切掉的圆 |
+| `obstacle_gen` | reset 后是 `OBS_DEFAULT`；连续 2000 局的随机地图都满足 §4.5 的所有规则；`obs` 只在 `pos_load` 之后改变；半径用到 30 和 60，圆心覆盖整个 x、y 范围；相邻两局的地图不同；再次 reset 后，同样的时间点得到同样的地图 |
+| `scene_drawer` | `plot` 恰好 307,200 个 cycle；`done` 只出现一次；两张地图（默认地图、被上下边切掉的圆）逐 pixel 颜色正确；mode 1/2 是纯色填充；`mode` 只在 `start` 那一拍有效时仍然整屏都按该 mode 画 |
 | `ps2_decoder` | `1C` → 一个事件；`1C 1C 1C` → 只有一个事件；`F0 1C` → 没有事件，之后 `1C` → 一个事件；`E0 75` → `ext=1`；按住 1 再按 2 后先松开 1（`16 1E F0 16`）→ 回到 `NORMAL`，之后 `1E` 的重复仍被过滤 |
 | `coef_entry` | 输入 `1 2 5` → 125；`9 9 9 9` → 保持 999（不会回绕成 783）；`-` 切换符号；Backspace → 0；Tab 切换字段；P1、P2 的值互不影响；`enable=0` 时忽略按键；debug mode 能载入 `SW` |
 | `status_display` | 0、9、10、99、100、999 的 BCD；符号位不亮 / 显示负号 |
@@ -441,7 +480,7 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 ### Cubic 项（小改动）
 1. `coef_entry`：每个玩家增加一组 `c` 的 `{neg, mag}`；`Tab` 循环 `a → b → c → a`；用 `LEDR2` 表示选中了 `c`。
 2. 不再把 `c` 固定为 0。`func_eval_poly` 已经实现了 `D2`/`D3`（§5.2）。
-3. 调整缩放（`c · 2⁻²⁴`：`c = 1` 在 `t = 300` 时约为 1.6 px）。
+3. 调整缩放（`c · 2⁻²⁶`：`c = 1` 在 `t = 600` 时约为 3.2 px）。
 
 ### Sine（独立的 evaluator，遵守同一约定）
 - `func_eval_sin`：`y = amp · sin(θ)`，每步 `θ ← θ + ω`（phase accumulator），256 项的 sine ROM（`.mif`，Q1.15）乘以 `amp`（一个 DSP multiplier），输出 `y_int`，时序约定与 §6.1 相同。
@@ -454,7 +493,9 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 | 风险 / 未决事项 | 应对 | 负责人 |
 |---|---|---|
 | ~~2026 版 `vga_adapter` 不支持 320×240 × 9-bit~~ | **已关闭（2026-11-11）：已确认支持** | Tony |
-| 320×240 的背景 `.mif` | 用脚本生成全 0 的 `.mif`，或者用 adapter 自带的默认文件 | Tony |
+| 640×480 的背景 `.mif` | 已生成全 0 的 `quartus/black_640_9.mif` | Tony |
+| 640×480 的 frame buffer 约占 68% 的 M10K | 还没在 Quartus 里编译确认；如果放不下，退回 320×240（`git` 里有改动前的版本） | 两人 |
+| 圆形碰撞检测用了乘法（两个 `obstacle_map` 各 6 个平方，`obstacle_gen` 6 个） | 还没在 Quartus 里确认 timing。最长的组合路径是：坐标寄存器 → 减法 → 平方 → 加法 → 比较 → `colour` / `wall`，预计在 20 ns 以内；如果不过，把 `wall` 打一拍 | Will |
 | 演示当天键盘不可靠 | Debug mode（SW + KEY）可以完全替代 | Tony |
 | 集成太晚 | 每周 build-up；milestone 版本打 tag | 两人 |
 | 截止前 lab 里的板子不够用 | VGA 相关工作用 DESim | 两人 |
@@ -462,7 +503,7 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 | `m1_ctrl` 的负责人还没定 | 团队商量；建议 Will（§8） | 两人 |
 | 很多发未命中后，屏幕上的曲线会比较乱（D11） | 每次命中都会重画清屏；如果演示时觉得太乱，可以改成每 N 发清一次 | Will |
 
-`vga_adapter` 支持 320×240、9-bit 颜色已经确认（2026-11-11）。DESim 上是否也能以这个设置运行还没有记录；如果已经试过，可以删掉这一句。
+`vga_adapter` 支持 320×240、9-bit 颜色已经确认（2026-11-11）；2026-11-25 改为 640×480，还没有上板确认。DESim 上是否也能以这个设置运行还没有记录；如果已经试过，可以删掉这一句。
 
 需要和 TA 确认的事项：只用 HEX 显示信息（决定 D8，相对 proposal 的改动）是否可以；M1 用 SW 系数加 `m1_ctrl` 演示是否可以接受。
 
@@ -498,16 +539,16 @@ Set 2 make code：
 用它生成 testbench 的期望值，以及调整游戏平衡。它和 §5、§6.2 的行为逐 bit 一致（Python 整数；`>>` 和 Verilog 的 `>>>` 一样向下取整）。
 
 ```python
-FRAC, W, H, PR = 24, 320, 240, 4
-OBS = [(100, 140, 120, 200), (180, 210, 40, 100), (230, 260, 150, 240)]
+FRAC, W, H, PR = 26, 640, 480, 8
+OBS = [(240, 320, 50), (390, 140, 45), (480, 380, 40)]   # (cx, cy, r)，OBS_DEFAULT
 
 def wall(x, y):
-    return any(x0 <= x < x1 and y0 <= y < y1 for x0, x1, y0, y1 in OBS)
+    return any((x - cx) ** 2 + (y - cy) ** 2 <= r * (r + 1) for cx, cy, r in OBS)
 
 def shoot(a, b, c, x0, y0, tx, ty, dirn, fill=True):
     """返回 (result, pixels_plotted)，result 为 'off'、'wall' 或 'hit'。
     fill=False 对应 M1 的 walker（不补线，每列只检查 (sx, ny)）。"""
-    A, B, C = a << 8, b << 17, c
+    A, B, C = a << 9, b << 19, c
     Y, D1, D2, D3 = 0, C + A + B, 6 * C + 2 * A, 6 * C
     sx, cy, n = x0, y0, 0
     while True:
@@ -530,31 +571,36 @@ def shoot(a, b, c, x0, y0, tx, ty, dirn, fill=True):
                 n += 1
         cy = ny
 
-print(shoot(0, 0, 0, 16, 150, 303, 150, 0))   # ('wall', 79)
+print(shoot(0, 0, 0, 32, 300, 607, 300, 0))   # ('wall', 153)：在 y = 300 碰到圆 0 的弧（x = 194）
 ```
 
-命中示例（P1 在 (16, y1) → P2 在 (303, y2)）：
+命中示例（P1 在 (32, y1) → P2 在 (607, y2)，地图 = `OBS_DEFAULT`）：
 
 | y1 | y2 | a | b | 结果 | pixel 数（fill，M2） | pixel 数（nofill，M1） |
 |---|---|---|---|---|---|---|
-| 150 | 150 | −161 | 91 | hit | 278 | 278 |
-| 150 | 150 | −425 | 241 | hit，高抛越过 O2 | 338 | 283 |
-| 80 | 180 | −114 | 20 | hit | 278 | 278 |
-| 170 | 60 | −282 | 209 | hit | 303 | 282 |
-| 60 | 60 | −111 | 63 | hit | 278 | 278 |
-| 60 | 60 | 153 | −88 | hit，先下沉再向上弯回 | 284 | 284 |
+| 300 | 300 | −162 | 91 | hit | 558 | 558 |
+| 300 | 300 | −425 | 241 | hit，高抛越过圆 1 | 677 | 567 |
+| 160 | 360 | −114 | 20 | hit | 558 | 558 |
+| 340 | 120 | −282 | 209 | hit | 607 | 565 |
+| 120 | 120 | −111 | 63 | hit | 558 | 558 |
+| 120 | 120 | 153 | −88 | hit，先下沉再向上弯回 | 569 | 569 |
 
-pixel 数已经扣掉自己方块内不画的 4 列（D12）。补线只在陡的地方多画点，所以两列只在曲线较陡的射击上不同。
+pixel 数已经扣掉自己方块内不画的 8 列（D12）。第一行的 `a` 在 320×240 时是 −161，改成 640×480 后换成了 −162（取整差 1 px 会擦到当时矩形障碍物的角）。改成圆形障碍物以后，这 6 组在默认地图上仍然全部命中。补线只在陡的地方多画点，所以两列只在曲线较陡的射击上不同。
 
-Model 给出的调参统计（只在“终点落在目标附近”的系数附近搜索）：试过的每组位置都至少有约 300–1000 组能命中的 `(a, b)`，`a` 大多在 −500…+300，`b` 在 −100…+300。即使用 debug mode 的 ×4 步长（§6.7），包括 y = 50 / 177 这样的极端位置在内，每组位置仍有 9–79 组可以打中。
+随机地图下能不能打中（2026-11-25，圆形障碍物；地图按 §4.5 的规则随机，双方位置和射击方向也随机；只在“终点落在目标附近”的系数附近搜索）：
+- Debug mode（步长 4，§6.7）：300 组里**每组都能打中**，能命中的 `(a, b)` 最少 59 组，中位数 155 组。
+- 键盘输入（步长 1）：60 组里能命中的 `(a, b)` 最少 1365 组，中位数约 2600 组。
 
-补线与否对结果的影响（随机 2 万发，双方位置和系数都随机）：30 发结果不同，其中 29 发是“撞墙”和“出界”的区别（都算 miss），只有 1 发影响是否命中。屏幕内曲线每列最多跳 9 px。
+所以“不检查直线、纯随机”的地图不会出现打不中的局面。
+
+补线与否对结果的影响（随机地图上随机 2 万发，双方位置和系数都随机）：20 发结果不同，全部是补线时撞到圆、不补线时从圆的薄边缘穿过去然后出界（都算 miss），没有一发影响是否命中。
 
 这个 model 也做成了命令行工具 `tools/golden.py`，可以直接生成 testbench 的期望值：
 
 ```bash
 python3 tools/golden.py eval -a -100 -b 300 -n 300 -o sim/expected/eval_a-100_b300.hex
-python3 tools/golden.py shoot -a -161 -b 91 --y1 150 --y2 150 --nofill
+python3 tools/golden.py shoot -a -162 -b 91 --y1 300 --y2 300 --nofill
+python3 tools/golden.py shoot -a 0 -b 0 --y1 240 --obs 250,240,50/400,400,40/480,150,30   # 换一张地图
 ```
 
 ---
@@ -568,3 +614,5 @@ python3 tools/golden.py shoot -a -161 -b 91 --y1 150 --y2 150 --nofill
 | 0.3 | 2026-11-11 | 根据审阅修改：`mux_sel` 改为按 state 译码的电平，`scene_drawer` 在 `start` 时锁存 `mode`，新增 `S_WAIT_OVER`（§6.11）；`eval_init`/`eval_step` 规定为组合输出，`ny` 改为 wire（§4.1、§6.2）；补充 signed 运算规则，`y_int = Y[39:24]`，`m` 用 14 bit（§4.1、§5.2、§6.7）；`ps2_decoder` 的 `BREAK` 一律回到 `NORMAL`（§6.6）；新增 D11 未命中曲线留在屏幕上、D12 自己方块内不画；`FILL` 改在双人循环之后做（D9、§8）；新增 M1 临时控制 `m1_ctrl`（§8）；golden model 加 `fill` 开关，附录 B 数字按 D12 重算 |
 | 0.3.1 | 2026-11-11 | 确认 `vga_adapter` 支持 320×240、9-bit colour，关闭 §11 对应风险（D3、§7、§11） |
 | 0.3.2 | 2026-11-11 | 颜色改为“夜空”配色（§1、§4.3） |
+| 0.4 | 2026-11-25 | 分辨率改为 640×480：坐标位宽 x `[9:0]`、y `[8:0]`；所有几何常量 ×2（`PR = 8`）；LFSR 取 8 bit；`RATE_N = 125,000`；evaluator 改为 Q15.26，曲线形状不变；附录 B 重算（D3–D5、D9、D12、§4、§5、§6、§7、§9–§11、附录 B） |
+| 0.5 | 2026-11-25 | 障碍物改为 3 个随机圆形：每局开始时由新 module `obstacle_gen` 生成（半径 30–60，整个圆在 x 100–539，互不重叠且间隔 ≥ 10 px）；`obstacle_map` 改为判断是否在圆内；`scene_drawer`、`curve_walker` 增加 `obs` 输入；附录 B 改用默认地图重算（§1、D6、D7、D9、§3、§4.5、§6.2、§6.3、§6.8、§6.11、§6.12、§9、§11、附录 B） |

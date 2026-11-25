@@ -3,7 +3,7 @@
 // vga_adapter 和 PS2_Controller 用 tb/top_stubs.v 里的替身（见那个文件的说明）。
 // rate_div 用 RATE=4，暂停用 SHOW=10，这样一局只要几十万个 cycle。
 //
-//   Test 1  reset -> 画出整个场景：76,800 次写入；P1/P2 方块、障碍物、背景颜色正确；LEDR9 = 轮到 P1
+//   Test 1  reset -> 画出整个场景：307,200 次写入；第一局用 OBS_DEFAULT；P1/P2 方块、圆心、背景颜色正确；LEDR9 = 轮到 P1
 //   Test 2  P1 用键盘输入 2、5 -> HEX1/HEX0 显示 2 5
 //   Test 3  P1 按 Enter -> 画出 P1 颜色的曲线；未命中 -> 不重画，轮到 P2（LEDR8）
 //   Test 4  P2 用 debug mode（SW9 + KEY1/KEY3）发射 -> 画出 P2 颜色的曲线，回到 P1
@@ -42,7 +42,7 @@ module tb_graph_war_top;
     integer errors = 0;
     integer i, j, n1, n2, writes_before, fd;
     reg [8:0] p;
-    reg [7:0] p1y_now, p2y_now;
+    reg [8:0] p1y_now, p2y_now;
 
     task check(input cond, input [511:0] msg);
         if (!cond) begin
@@ -85,8 +85,8 @@ module tb_graph_war_top;
         integer x, y, n;
         begin
             n = 0;
-            for (y = 0; y < 240; y = y + 1)
-                for (x = 0; x < 320; x = x + 1)
+            for (y = 0; y < SCREEN_H; y = y + 1)
+                for (x = 0; x < SCREEN_W; x = x + 1)
                     if (dut.vga.pixel(x, y) == col) n = n + 1;
             count_colour = n;
         end
@@ -102,11 +102,15 @@ module tb_graph_war_top;
         wait (dut.input_en);
         repeat (5) @(negedge clk);
         p1y_now = dut.p1y; p2y_now = dut.p2y;
-        check(dut.vga.writes == NUM_PIXELS, "scene draw should write exactly 76800 pixels");
+        check(dut.vga.writes == NUM_PIXELS, "scene draw should write exactly 307200 pixels");
         check(dut.vga.pixel(P1X, p1y_now) == C_P1, "P1 block colour");
         check(dut.vga.pixel(P2X, p2y_now) == C_P2, "P2 block colour");
-        check(dut.vga.pixel(O1_X0, O1_Y0) == C_OBS, "obstacle O1 colour");
-        check(dut.vga.pixel(160, 0) == C_BG, "background colour");
+        check(dut.obs === OBS_DEFAULT, "first round should use the default obstacle map");
+        for (i = 0; i < OBS_N; i = i + 1)
+            check(dut.vga.pixel(dut.obs[25*i +: 10], dut.obs[25*i + 10 +: 9]) == C_OBS,
+                  "obstacle colour at a circle centre");
+        check(dut.vga.pixel(OBS_X_MIN - 1, 320) == C_BG, "nothing left of the obstacle area");
+        check(dut.vga.pixel(320, 0) == C_BG, "background colour");
         check(LEDR[9] == 1 && LEDR[8] == 0, "LEDR9 should show P1's turn");
         check(HEX5 == SEG_0 && HEX4 == SEG_0, "scores should show 0 0");
 
@@ -168,13 +172,13 @@ module tb_graph_war_top;
         check(dut.vga.writes > writes_before, "keyboard fire should draw a curve");
         check(dut.game_over || dut.player == 1 || dut.result == RES_HIT, "turn should pass to P2 after a miss");
 
-        check(dut.vga.bad_writes == 0, "VGA write outside 320x240");
+        check(dut.vga.bad_writes == 0, "VGA write outside 640x480");
 
         // 存一张画面
         fd = $fopen("sim/top_frame.ppm", "w");
-        $fwrite(fd, "P3\n320 240\n7\n");
-        for (j = 0; j < 240; j = j + 1)
-            for (i = 0; i < 320; i = i + 1) begin
+        $fwrite(fd, "P3\n640 480\n7\n");
+        for (j = 0; j < SCREEN_H; j = j + 1)
+            for (i = 0; i < SCREEN_W; i = i + 1) begin
                 p = dut.vga.pixel(i, j);
                 $fwrite(fd, "%0d %0d %0d\n", p[8:6], p[5:3], p[2:0]);
             end

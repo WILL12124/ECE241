@@ -16,6 +16,7 @@ set_global_assignment -name VERILOG_FILE ../src/rate_div.v
 set_global_assignment -name VERILOG_FILE ../src/func_eval_poly.v
 set_global_assignment -name VERILOG_FILE ../src/curve_walker.v
 set_global_assignment -name VERILOG_FILE ../src/obstacle_map.v
+set_global_assignment -name VERILOG_FILE ../src/obstacle_gen.v
 set_global_assignment -name VERILOG_FILE ../src/scene_drawer.v
 set_global_assignment -name VERILOG_FILE ../src/pixel_mux.v
 set_global_assignment -name VERILOG_FILE ../src/vga_adapter.v
@@ -25,7 +26,7 @@ set_global_assignment -name VERILOG_FILE ../src/vga_pll.v
 set_global_assignment -name VERILOG_FILE ../src/PS2_Controller.v
 set_global_assignment -name VERILOG_FILE ../src/Altera_UP_PS2_Data_In.v
 set_global_assignment -name VERILOG_FILE ../src/Altera_UP_PS2_Command_Out.v
-set_global_assignment -name MIF_FILE black_320_9.mif
+set_global_assignment -name MIF_FILE black_640_9.mif
 set_location_assignment PIN_AF14 -to CLOCK_50
 set_location_assignment PIN_AD7 -to PS2_CLK
 set_location_assignment PIN_AE7 -to PS2_DAT

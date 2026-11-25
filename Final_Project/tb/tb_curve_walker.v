@@ -2,11 +2,16 @@
 //
 //   rate_div --tick--> curve_walker --eval_init/eval_step--> func_eval_poly --y_int--> curve_walker
 //
+// 障碍物用固定的测试地图 OBS_TB（不经过 obstacle_gen）：
+//   圆 0 (250,240) r=50 正好挡在 y=240 上，最左边的 pixel 是 x=200
+//   圆 1 (400,400) r=40、圆 2 (480,150) r=30 不挡 Test 2~4 的路线
 // 4 个关键情况：
-//   Test 1  P1 在 (16,120) 水平射击   -> 撞 O1，结果 WALL，最后一个点 (99,120)，共 79 个点
-//   Test 2  P2 在 (303,20) 向左射 P1  -> 结果 HIT，最后一个点 x=21（dir=1 + 命中）
-//   Test 3  b=64 直线（斜率 0.5）     -> 每个点都在 y = 60 - (x-16)/2 上（检查没有错开一列）
+//   Test 1  P1 在 (32,240) 水平射击   -> 撞圆 0，结果 WALL，最后一个点 (199,240)，共 159 个点
+//   Test 2  P2 在 (607,40) 向左射 P1  -> 结果 HIT，最后一个点 x=41（dir=1 + 命中）
+//   Test 3  b=64 直线（斜率 0.5）     -> 每个点都在 y = 120 - (x-32)/2 上（检查没有错开一列）
 //   Test 4  b=999 很陡                -> 从顶边出界，点必须连续（检查补线）
+//   Test 5  P1 在 (32,200) 水平射击   -> 打在圆 0 的弧上：dy=40，dx^2 <= 50*51-40^2 -> dx <= 30，
+//                                        第一个碰到的 pixel x=220，最后一个点 (219,200)，共 179 个点
 // 每一发都检查：射击者自己的列里不画点；done 只高 1 个 cycle
 //
 // ModelSim：在 Final_Project/ 下  do sim/tb_curve_walker.do
@@ -20,21 +25,26 @@ module tb_curve_walker;
 
     reg        resetn, start, dir;
     reg  signed [10:0] a, b;
-    reg  [8:0] x0, tx;
-    reg  [7:0] y0, ty;
+    reg  [9:0] x0, tx;
+    reg  [8:0] y0, ty;
+
+    localparam [74:0] OBS_TB = {6'd30, 9'd150, 10'd480,
+                                6'd40, 9'd400, 10'd400,
+                                6'd50, 9'd240, 10'd250};
+    wire [74:0] obs = OBS_TB;
 
     wire        tick, ei, es, plot, done;
     wire [1:0]  result;
     wire signed [15:0] y_int;
-    wire [8:0]  px;
-    wire [7:0]  py;
+    wire [9:0]  px;
+    wire [8:0]  py;
 
     // 仿真时 N=4：每 4 个 cycle 一个 tick
     rate_div #(.N(4)) div (.clk(clk), .resetn(resetn), .tick(tick));
 
     curve_walker dut (
         .clk(clk), .resetn(resetn), .start(start), .tick(tick), .dir(dir),
-        .x0(x0), .y0(y0), .tx(tx), .ty(ty), .y_int(y_int),
+        .x0(x0), .y0(y0), .tx(tx), .ty(ty), .obs(obs), .y_int(y_int),
         .eval_init(ei), .eval_step(es),
         .px(px), .py(py), .plot(plot), .done(done), .result(result)
     );
@@ -55,8 +65,8 @@ module tb_curve_walker;
     // ---------- 每一发的统计 ----------
     integer   n;            // 画了多少个点
     integer   ncol;         // 画过点的列数
-    reg [8:0] lx;           // 最后一个点
-    reg [7:0] ly;
+    reg [9:0] lx;           // 最后一个点
+    reg [8:0] ly;
     reg       line_chk;     // Test 3 打开
     reg       cont_chk;     // Test 4 打开
     reg       done_q;
@@ -69,7 +79,7 @@ module tb_curve_walker;
         if (plot) begin
             check(absdiff(px, x0) > PR, "plotted inside shooter's own columns");
             if (line_chk)
-                check(py == 60 - ((px - 16) >> 1), "point not on y = 60 - (x-16)/2 (off by a column?)");
+                check(py == 120 - ((px - 32) >> 1), "point not on y = 120 - (x-32)/2 (off by a column?)");
             if (cont_chk && n > 0)
                 check((px == lx && absdiff(py, ly) == 1) || absdiff(px, lx) == 1,
                       "curve is not continuous");
@@ -84,7 +94,7 @@ module tb_curve_walker;
 
     // 射一发：设参数 -> 1 个 cycle 的 start -> 等 done
     task shot(input signed [10:0] ta, input signed [10:0] tb_, input td,
-              input [8:0] sx, input [7:0] sy, input [8:0] gx, input [7:0] gy);
+              input [9:0] sx, input [8:0] sy, input [9:0] gx, input [8:0] gy);
         begin
             a = ta; b = tb_; dir = td;
             x0 = sx; y0 = sy; tx = gx; ty = gy;
@@ -112,23 +122,23 @@ module tb_curve_walker;
         repeat (4) @(negedge clk);
         resetn = 1;
 
-        // ---------- Test 1: 水平射击撞 O1 ----------
-        $display("Test 1: horizontal shot into O1");
-        shot(0, 0, 0, P1X, 120, P2X, 120);
+        // ---------- Test 1: 水平射击撞圆 0 ----------
+        $display("Test 1: horizontal shot into circle 0");
+        shot(0, 0, 0, P1X, 240, P2X, 240);
         expect_res(RES_WALL, "Test 1");
-        check(lx == 99 && ly == 120, "Test 1: last point should be (99,120)");
-        check(n == 79, "Test 1: should plot 79 points (x=21..99)");
+        check(lx == 199 && ly == 240, "Test 1: last point should be (199,240)");
+        check(n == 159, "Test 1: should plot 159 points (x=41..199)");
 
         // ---------- Test 2: P2 向左命中 P1 ----------
         $display("Test 2: P2 shoots left and hits P1");
-        shot(0, 0, 1, P2X, 20, P1X, 20);
+        shot(0, 0, 1, P2X, 40, P1X, 40);
         expect_res(RES_HIT, "Test 2");
-        check(lx == P1X + PR + 1, "Test 2: last point should be x=21");
+        check(lx == P1X + PR + 1, "Test 2: last point should be x=41");
 
         // ---------- Test 3: 斜率 0.5，检查时序 ----------
-        $display("Test 3: b=64 line, every point on y = 60 - (x-16)/2");
+        $display("Test 3: b=64 line, every point on y = 120 - (x-32)/2");
         line_chk = 1;
-        shot(0, 64, 0, 16, 60, P2X, 120);
+        shot(0, 64, 0, 32, 120, P2X, 240);
         line_chk = 0;
         expect_res(RES_OFF, "Test 3");
         check(ly == 0, "Test 3: should leave through the top edge");
@@ -136,11 +146,18 @@ module tb_curve_walker;
         // ---------- Test 4: 很陡，检查补线 ----------
         $display("Test 4: steep b=999, curve is continuous");
         cont_chk = 1;
-        shot(0, 999, 0, P1X, 120, P2X, 120);
+        shot(0, 999, 0, P1X, 240, P2X, 240);
         cont_chk = 0;
         expect_res(RES_OFF, "Test 4");
         check(ly == 0, "Test 4: curve should reach y=0");
         check(n > ncol, "Test 4: should plot more points than columns (gap filling)");
+
+        // ---------- Test 5: 打在圆弧上 ----------
+        $display("Test 5: horizontal shot hits the side of circle 0");
+        shot(0, 0, 0, P1X, 200, P2X, 240);
+        expect_res(RES_WALL, "Test 5");
+        check(lx == 219 && ly == 200, "Test 5: last point should be (219,200)");
+        check(n == 179, "Test 5: should plot 179 points (x=41..219)");
 
         if (errors == 0) $display("PASS: all tests passed");
         else             $display("FAILED: %0d error(s)", errors);

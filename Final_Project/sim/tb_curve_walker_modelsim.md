@@ -1,13 +1,16 @@
 # 用 ModelSim 跑 tb_curve_walker
 
-这个 testbench 把 `curve_walker`、`func_eval_poly`、`rate_div`、`obstacle_map` 连在一起，测 4 种关键情况：
+这个 testbench 把 `curve_walker`、`func_eval_poly`、`rate_div`、`obstacle_map` 连在一起，测 5 种关键情况。障碍物用 testbench 里固定的测试地图 `OBS_TB`（圆 0 = (250,240) r=50，另外两个圆不挡路线）：
 
 | Test | 情况 | 期望结果 |
 |---|---|---|
-| 1 | P1 在 (16,120) 水平射击 | 撞 O1，`result = 01`（WALL），最后一个点 (99,120)，共 79 个点 |
-| 2 | P2 在 (303,20) 向左射 P1 | `result = 10`（HIT），最后一个点 x = 21 |
-| 3 | b = 64 的直线（斜率 0.5） | 每个点都在 y = 60 − (x−16)/2 上，从顶边出界，`result = 00`（OFF） |
+| 1 | P1 在 (32,240) 水平射击 | 撞圆 0 最左边的 pixel（x = 200），`result = 01`（WALL），最后一个点 (199,240)，共 159 个点 |
+| 2 | P2 在 (607,40) 向左射 P1 | `result = 10`（HIT），最后一个点 x = 41 |
+| 3 | b = 64 的直线（斜率 0.5） | 每个点都在 y = 120 − (x−32)/2 上，从顶边出界，`result = 00`（OFF） |
 | 4 | b = 999，很陡 | 点上下左右连续（补线正确），从顶边出界，`result = 00` |
+| 5 | P1 在 (32,200) 水平射击 | 打在圆 0 的弧上（x = 220），`result = 01`，最后一个点 (219,200)，共 179 个点 |
+
+> **注意（2026-11-25）：** 屏幕已经从 320×240 改成 640×480。上面的表是新值；下面“逐个测试看波形”里的时间戳和 `px`/`py` 数值还是 320×240、矩形障碍物（O1）时录的，坐标大约是现在的一半，时间也会不同，也没有 Test 5。看波形的方法不变，具体数值请以自己跑出来的波形为准。
 
 每一发还会检查两点：射击者自己的列里不画点；`done` 只高 1 个 cycle。
 
@@ -67,10 +70,11 @@ do sim/tb_curve_walker.do
 正确的话会看到：
 
 ```
-# Test 1: horizontal shot into O1
+# Test 1: horizontal shot into circle 0
 # Test 2: P2 shoots left and hits P1
-# Test 3: b=64 line, every point on y = 60 - (x-16)/2
+# Test 3: b=64 line, every point on y = 120 - (x-32)/2
 # Test 4: steep b=999, curve is continuous
+# Test 5: horizontal shot hits the side of circle 0
 # PASS: all tests passed
 # ** Note: $finish    : tb/tb_curve_walker.v(...)
 ```

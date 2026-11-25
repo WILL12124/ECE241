@@ -6,48 +6,64 @@
 //   - 同一个 module 里只能 include 一次，否则会重复声明。
 //   - 这个文件不要加进 Quartus / ModelSim 的编译文件列表，只需要把 src/ 设为 include 路径。
 //   - 限制：这些名字不能用在 ANSI 端口声明里（如 input [X_W-1:0] x），因为端口在 include 之前就声明了。
-//     端口位宽目前要直接写数字（[8:0]）。是否改成 `define 方式，待团队决定。
+//     端口位宽目前要直接写数字（x 用 [9:0]，y 用 [8:0]）。是否改成 `define 方式，待团队决定。
 //
 // 标注说明：
 //   [manual]  manual 里明确写出的值
 //   [derived] 由 manual 里的值直接推算出来的
-//   屏幕和颜色设置（320x240、9-bit）已确认 vga_adapter 支持（2026-11-11）
+//   屏幕和颜色设置（640x480、9-bit）已确认 vga_adapter 支持（2026-11-25 从 320x240 升级，所有坐标 x2）
 
 // ---------------------------------------------------------------- clock (§4.1)
 localparam CLK_HZ        = 50_000_000;   // [manual] CLOCK_50
 
 // ---------------------------------------------------------------- screen (§4.2, D3)
-localparam SCREEN_W      = 320;          // [manual]
-localparam SCREEN_H      = 240;          // [manual]
-localparam X_W           = 9;            // [manual] x[8:0], 0..319
-localparam Y_W           = 8;            // [manual] y[7:0], 0..239
+localparam SCREEN_W      = 640;          // [manual]
+localparam SCREEN_H      = 480;          // [manual]
+localparam X_W           = 10;           // [manual] x[9:0], 0..639
+localparam Y_W           = 9;            // [manual] y[8:0], 0..479
 localparam SXY_W         = 11;           // [manual] 内部 signed x/y，用来检测越界
-localparam NUM_PIXELS    = SCREEN_W * SCREEN_H;  // [derived] 76,800，scene_drawer 扫屏次数
+localparam NUM_PIXELS    = SCREEN_W * SCREEN_H;  // [derived] 307,200，scene_drawer 扫屏次数
 
 // ---------------------------------------------------------------- colour (§4.3)
 // colour[8:0] = {R[2:0], G[2:0], B[2:0]}
 localparam COLOUR_W      = 9;            // [manual] BITS_PER_COLOUR_CHANNEL = 3
 // 配色方案：夜空（2026-11-11 选定，替换 manual §4.3 的初版配色）
-localparam [COLOUR_W-1:0] C_BG     = 9'b000_000_001;  // 背景（深夜蓝）
-localparam [COLOUR_W-1:0] C_P1     = 9'b001_101_111;  // P1 方块（天蓝）
-localparam [COLOUR_W-1:0] C_P2     = 9'b111_011_010;  // P2 方块（珊瑚）
+localparam [COLOUR_W-1:0] C_BG     = 9'b000_001_001;  // 背景（深夜蓝，#0B132B）
+localparam [COLOUR_W-1:0] C_P1     = 9'b010_101_101;  // P1 方块（青绿，#5BC0BE）
+localparam [COLOUR_W-1:0] C_P2     = 9'b111_010_010;  // P2 方块（橙红，#FF5B42）
 localparam [COLOUR_W-1:0] C_OBS    = 9'b010_010_011;  // 障碍物（石板灰）
 localparam [COLOUR_W-1:0] C_CURVE1 = 9'b100_111_111;  // P1 曲线（浅青）
 localparam [COLOUR_W-1:0] C_CURVE2 = 9'b111_110_011;  // P2 曲线（杏黄）
 
 // ---------------------------------------------------------------- players (§4.4, §6.5)
-localparam P1X           = 16;           // [manual] P1 方块中心 x
-localparam P2X           = 303;          // [manual] P2 方块中心 x
-localparam PR            = 4;            // [manual] 方块半边长：9x9 = 中心 ± 4，命中判定也用它
-localparam PY_MIN        = 50;           // [manual] 随机 y = PY_MIN + lfsr[6:0]
-localparam PY_MAX        = PY_MIN + 127; // [derived] 177
-localparam PY_RESET      = 120;          // [manual] reset 时双方的 y
+localparam P1X           = 32;           // [manual] P1 方块中心 x
+localparam P2X           = 607;          // [manual] P2 方块中心 x（= 639 - 32，和 P1 对称）
+localparam PR            = 8;            // [manual] 方块半边长：17x17 = 中心 ± 8，命中判定也用它
+localparam PY_MIN        = 100;          // [manual] 随机 y = PY_MIN + lfsr[7:0]
+localparam PY_MAX        = PY_MIN + 255; // [derived] 355
+localparam PY_RESET      = 240;          // [manual] reset 时双方的 y
 
 // ---------------------------------------------------------------- obstacles (§4.5)
-// half-open：x0 <= x < x1, y0 <= y < y1
-localparam O1_X0 = 100, O1_X1 = 140, O1_Y0 = 120, O1_Y1 = 200;  // [manual]
-localparam O2_X0 = 180, O2_X1 = 210, O2_Y0 = 40,  O2_Y1 = 100;  // [manual]
-localparam O3_X0 = 230, O3_X1 = 260, O3_Y0 = 150, O3_Y1 = 240;  // [manual]
+// 3 个圆，每局开始（pos_load）由 obstacle_gen 随机生成，在一局之内不变。
+// 圆 i 打包在 obs[25*i +: 25] = {r[5:0], cy[8:0], cx[9:0]}，整条 bus 是 obs[74:0]
+// pixel (x,y) 在圆里：(x-cx)^2 + (y-cy)^2 <= r*(r+1)   （等于半径 r+0.5，左右最边上的 pixel 正好是 cx±r）
+// 生成规则：
+//   - 半径 OBS_R_MIN..OBS_R_MAX
+//   - 整个圆在 x OBS_X_MIN..OBS_X_MAX 之内（两侧玩家方块外各留约 60 px，永远不会盖住玩家）
+//   - 圆心 y 在 0..479，圆可以被上下边切掉一部分
+//   - 任意两个圆：圆心距离 >= r1 + r2 + OBS_GAP（不重叠，中间留空）
+localparam OBS_N       = 3;              // [manual] 圆的个数
+localparam OBS_W       = 25;             // [derived] 每个圆 6 + 9 + 10 bit
+localparam OBS_BUS_W   = OBS_N * OBS_W;  // [derived] 75，端口直接写 [74:0]
+localparam OBS_X_MIN   = 100;            // [manual] 圆最左边的 pixel >= 100
+localparam OBS_X_MAX   = 539;            // [manual] 圆最右边的 pixel <= 539（和 100 关于屏幕中线对称）
+localparam OBS_R_MIN   = 30;             // [manual]
+localparam OBS_R_MAX   = 60;             // [manual]
+localparam OBS_GAP     = 10;             // [manual] 两个圆边之间至少留的距离
+// reset 后第一局用的固定地图（也是 testbench 的参考地图），满足上面所有规则
+localparam [74:0] OBS_DEFAULT = {6'd40, 9'd380, 10'd480,    // 圆 2：(480,380) r=40
+                                 6'd45, 9'd140, 10'd390,    // 圆 1：(390,140) r=45
+                                 6'd50, 9'd320, 10'd240};   // 圆 0：(240,320) r=50
 
 // ---------------------------------------------------------------- coefficients (§4.6, D4)
 // 系数 a/b/c 是 11-bit signed（two's complement），端口直接写 [10:0]
@@ -71,7 +87,7 @@ localparam [1:0] RES_WALL = 2'b01;       // [manual] 撞墙
 localparam [1:0] RES_HIT  = 2'b10;       // [manual] 命中
 
 // ---------------------------------------------------------------- timing (§6.4, §6.11)
-localparam RATE_N        = 250_000;      // [manual] rate_div 默认值：每 N 个 cycle 走一列
+localparam RATE_N        = 125_000;      // [manual] rate_div 默认值：每 N 个 cycle 走一列（400 列/秒，走完 640 列和原来一样 1.6 秒）
 localparam SHOW_CYCLES   = 50_000_000;   // [manual] 每发之后曲线停留 1 秒
 
 // ---------------------------------------------------------------- game (§6.11, D7)
@@ -85,6 +101,7 @@ localparam [1:0] MODE_P2_WIN = 2'd2;     // [manual] 全屏 C_P2
 
 // ---------------------------------------------------------------- LFSR (§6.5)
 localparam [15:0] LFSR_SEED = 16'hACE1;  // [manual] taps 16,14,13,11（写在 position_gen 里）
+localparam [31:0] OBS_SEED  = 32'h2545F491;  // [manual] obstacle_gen 的 32-bit LFSR，taps 32,22,2,1
 
 // ---------------------------------------------------------------- PS/2 set 2 make codes (附录 A)
 localparam [7:0] PS2_EXT   = 8'hE0;      // [manual] extended prefix

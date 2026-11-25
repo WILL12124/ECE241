@@ -2,24 +2,25 @@
 module scene_drawer (
     input clk, input resetn, input start,
     input [1:0] mode,
-    input [7:0] p1y, input [7:0] p2y,
-    output reg [8:0] x, output reg [7:0] y,
+    input [8:0] p1y, input [8:0] p2y,
+    input [74:0] obs,                  // 圆形障碍物（obstacle_gen），一局之内不变
+    output reg [9:0] x, output reg [8:0] y,
     output reg [8:0] colour, output plot, output reg done
 );
     `include "params.vh"
     reg busy;
     reg [1:0] mode_q;
-    reg [7:0] p1y_q, p2y_q;
+    reg [8:0] p1y_q, p2y_q;
     wire wall;
     // Signed, widened coordinates prevent wraparound at the top/bottom edge.
-    wire signed [10:0] sy = $signed({3'b000, y});
-    wire signed [10:0] p1_sy = $signed({3'b000, p1y_q});
-    wire signed [10:0] p2_sy = $signed({3'b000, p2y_q});
+    wire signed [10:0] sy = $signed({2'b00, y});
+    wire signed [10:0] p1_sy = $signed({2'b00, p1y_q});
+    wire signed [10:0] p2_sy = $signed({2'b00, p2y_q});
     wire in_p1 = (x >= P1X-PR) && (x <= P1X+PR) &&
                  (sy >= p1_sy-PR) && (sy <= p1_sy+PR);
     wire in_p2 = (x >= P2X-PR) && (x <= P2X+PR) &&
                  (sy >= p2_sy-PR) && (sy <= p2_sy+PR);
-    obstacle_map obstacles (.x(x), .y(y), .wall(wall));
+    obstacle_map obstacles (.x(x), .y(y), .obs(obs), .wall(wall));
     assign plot = busy;
 
     always @(*) begin
