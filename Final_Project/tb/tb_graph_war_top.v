@@ -5,7 +5,7 @@
 // 开始画面闪烁用 BLINK=400,000（比画一遍的 307,200 长）。
 //
 //   Test 0  reset -> 开始画面：画满 307,200 个 pixel，按钮亮；下一遍按钮灭；P1/P2 位置不变
-//   Test 1  按 Enter -> 画出整个场景：307,200 次写入；第一局已经是随机地图；P1/P2 方块、圆心、背景颜色正确；LEDR9 = 轮到 P1
+//   Test 1  按 Enter -> 画出整个场景：307,200 次写入；第一局已经是随机地图；P1/P2 sprite 和 sprite ROM 逐 pixel 一致；圆心、背景颜色正确；LEDR9 = 轮到 P1
 //   Test 2  P1 用键盘输入 2、5 -> HEX1/HEX0 显示 2 5
 //   Test 3  P1 按 Enter -> 画出 P1 颜色的曲线；未命中 -> 不重画，轮到 P2（LEDR8）
 //   Test 4  P2 用 debug mode（SW9 + KEY1/KEY3）发射 -> 画出 P2 颜色的曲线，回到 P1
@@ -83,6 +83,26 @@ module tb_graph_war_top;
         end
     endtask
 
+    // 玩家 sprite：以 (cx, cy) 为中心的 33x33 区域，和 sprite ROM 逐 pixel 比较。
+    // base = ROM 里的第一行（P1 = 0，P2 = 33）；透明色 1C7 的地方应该是背景（sprite 旁边不会有障碍物）
+    task check_sprite(input integer cx, input integer cy, input integer base, input [511:0] msg);
+        integer r, c, bad, opaque;
+        reg [8:0] rom;
+        begin
+            bad = 0; opaque = 0;
+            for (r = 0; r < 33; r = r + 1)
+                for (c = 0; c < 33; c = c + 1) begin
+                    rom = dut.scene.icon.sprite_rom.mem[(base + r) * 36 + c];
+                    if (rom != 9'h1C7) opaque = opaque + 1;
+                    if (dut.vga.pixel(cx - 16 + c, cy - 16 + r) != ((rom != 9'h1C7) ? rom : C_BG))
+                        bad = bad + 1;
+                end
+            check(opaque > 100, "sprite ROM looks empty (.mif not loaded?)");
+            check(bad == 0, msg);
+            if (bad != 0) $display("      %0d sprite pixels differ", bad);
+        end
+    endtask
+
     // 数画面上某个颜色的 pixel
     function integer count_colour(input [8:0] col);
         integer x, y, n;
@@ -126,8 +146,8 @@ module tb_graph_war_top;
         p1y_now = dut.p1y; p2y_now = dut.p2y;
         check(dut.vga.writes - writes_before == NUM_PIXELS, "scene draw should write exactly 307200 pixels");
         check(dut.input_en == 1 && dut.mux_sel == 1, "the Enter that starts the game should not also fire");
-        check(dut.vga.pixel(P1X, p1y_now) == C_P1, "P1 block colour");
-        check(dut.vga.pixel(P2X, p2y_now) == C_P2, "P2 block colour");
+        check_sprite(P1X, p1y_now, 0,  "P1 sprite does not match the sprite ROM");
+        check_sprite(P2X, p2y_now, 33, "P2 sprite does not match the sprite ROM");
         // 有了开始画面以后，第一局的 pos_load 在按 Enter 的时候才发生，所以地图已经是随机的（不再是 OBS_DEFAULT）
         check(dut.obs !== OBS_DEFAULT, "first round should use a random obstacle map, not the reset default");
         for (i = 0; i < OBS_N; i = i + 1)

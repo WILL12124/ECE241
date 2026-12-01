@@ -62,3 +62,53 @@ module PS2_Controller #(
         end
     endtask
 endmodule
+
+// altsyncram：Intel 的 memory block，普通仿真器没有。这里只实现 player_sprite 用到的 ROM 模式：
+//             地址在 clock0 上升沿锁存，输出不再打拍（outdata_reg_a = "UNREGISTERED"）。
+//             内容从 init_file 读，.mif 的每一行是 "地址 : 数据;"（ADDRESS_RADIX=UNS，DATA_RADIX=HEX）。
+//             Quartus 在 SEARCH_PATH（../src）里找 .mif；仿真在 Final_Project/ 下运行，所以找不到时再试 src/。
+module altsyncram #(
+    parameter operation_mode = "ROM",
+    parameter intended_device_family = "",
+    parameter width_a = 8,
+    parameter widthad_a = 8,
+    parameter numwords_a = 256,
+    parameter outdata_reg_a = "UNREGISTERED",
+    parameter clock_enable_input_a = "BYPASS",
+    parameter clock_enable_output_a = "BYPASS",
+    parameter init_file = ""
+) (
+    input clock0, clocken0, aclr0,
+    input [widthad_a-1:0] address_a,
+    output [width_a-1:0] q_a,
+    input wren_a, rden_a,
+    input [width_a-1:0] data_a
+);
+    reg [width_a-1:0] mem [0:numwords_a-1];
+    reg [widthad_a-1:0] addr_q;
+    integer fd, i, a, d, loaded;
+    reg [8*256:1] line;
+
+    initial begin
+        for (i = 0; i < numwords_a; i = i + 1) mem[i] = 0;
+        addr_q = 0;
+        loaded = 0;
+        fd = $fopen(init_file, "r");
+        if (fd == 0) fd = $fopen({"src/", init_file}, "r");
+        if (fd == 0)
+            $display("altsyncram stub: cannot open %0s", init_file);
+        else begin
+            while (!$feof(fd)) begin
+                i = $fgets(line, fd);
+                if ($sscanf(line, "%d : %h;", a, d) == 2 && a < numwords_a) begin
+                    mem[a] = d;
+                    loaded = loaded + 1;
+                end
+            end
+            $fclose(fd);
+        end
+    end
+
+    always @(posedge clock0) addr_q <= address_a;
+    assign q_a = mem[addr_q];
+endmodule

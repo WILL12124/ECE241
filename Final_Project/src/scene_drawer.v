@@ -1,4 +1,5 @@
-// Background picture with players, obstacles, and the existing win screens.
+// Scene with player sprites, obstacles, and the existing win screens.
+// The start screen is drawn by title_screen, not here.
 module scene_drawer (
     input clk, input resetn, input start,
     input [1:0] mode,
@@ -14,17 +15,6 @@ module scene_drawer (
     reg [9:0] scan_x;
     reg [8:0] scan_y;
     reg last_pixel;
-    wire [8:0] background_colour;
-
-    // The ROM reads scan_x/scan_y. Its output matches delayed x/y below.
-    background_rom background (
-        .clk(clk), .start_screen(mode_q == MODE_START),
-        .x(scan_x), .y(scan_y), .colour(background_colour)
-    );
-
-    wire caption_pixel;
-    start_caption caption (.x(x), .y(y), .pixel(caption_pixel));
-    wire caption_box = (x >= 64 && x < 576 && y >= 392 && y < 452);
 
     wire wall;
     // Translate each pixel to coordinates relative to its player's top left corner.
@@ -41,11 +31,6 @@ module scene_drawer (
     always @(*) begin
         colour = C_BG;
         case (mode_q)
-            MODE_START: begin
-                colour = background_colour;
-                if (caption_box) colour = 9'b000_000_001;
-                if (caption_pixel) colour = 9'b111_111_111;
-            end
             MODE_P1_WIN: colour = C_P1;
             MODE_P2_WIN: colour = C_P2;
             default: begin
