@@ -1,6 +1,9 @@
 
 module pixel_mux (
     input mux_sel, input player,
+    input title_sel,                       // 1 = 开始画面（这期间 mux_sel = 0）
+    input [9:0] title_x, input [8:0] title_y,
+    input [8:0] title_colour, input title_plot,
     input [9:0] scene_x, input [8:0] scene_y,
     input [8:0] scene_colour, input scene_plot,
     input [9:0] px, input [8:0] py, input curve_plot,
@@ -8,15 +11,20 @@ module pixel_mux (
     output [8:0] colour, output plot
 );
     `include "params.vh"
-    // the mux decide which one are we drawing: the player, obsicales(scene) or the curve
+    // the mux decide which one are we drawing: the start screen, the player, obsicales(scene) or the curve
 wire use_scene = ~mux_sel;
 wire [8:0] curve_colour;
 
 assign curve_colour = (C_CURVE1 & {9{~player}}) | (C_CURVE2 & {9{player}});
 
-assign x = (scene_x & {10{~mux_sel}}) | (px & {10{mux_sel}});
-assign y = (scene_y  & {9{~mux_sel}}) | (py  & {9{mux_sel}});
-assign colour = (scene_colour & {9{~mux_sel}}) | (curve_colour & {9{mux_sel}});
-assign plot   = (scene_plot   & ~mux_sel)      | (curve_plot   & mux_sel);
-endmodule
+// 开始画面和 scene 不会同时需要：先在这两个里面选一个，再和曲线选
+wire [9:0] s_x      = title_sel ? title_x      : scene_x;
+wire [8:0] s_y      = title_sel ? title_y      : scene_y;
+wire [8:0] s_colour = title_sel ? title_colour : scene_colour;
+wire       s_plot   = title_sel ? title_plot   : scene_plot;
 
+assign x = (s_x & {10{~mux_sel}}) | (px & {10{mux_sel}});
+assign y = (s_y  & {9{~mux_sel}}) | (py  & {9{mux_sel}});
+assign colour = (s_colour & {9{~mux_sel}}) | (curve_colour & {9{mux_sel}});
+assign plot   = (s_plot   & ~mux_sel)      | (curve_plot   & mux_sel);
+endmodule

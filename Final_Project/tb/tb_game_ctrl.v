@@ -1,17 +1,21 @@
 // tb_game_ctrl: 测试回合 FSM game_ctrl
 //
-// scene_drawer 和 curve_walker 用 testbench 里的假模块代替：
+// title_screen、scene_drawer 和 curve_walker 用 testbench 里的假模块代替：
+//   假 title：收到 start_title 后忙 TITLE_LEN 个 cycle，然后 title_done pulse
 //   假 drawer：收到 start_draw 后忙 DRAW_LEN 个 cycle，然后 draw_done pulse
 //   假 walker：收到 start_shot 后忙 SHOT_LEN 个 cycle，然后 shot_done pulse，result = next_result
-// 两个 monitor 一直在检查：drawer 忙的时候 mux_sel 必须是 0，walker 忙的时候 mux_sel 必须是 1。
+// monitor 一直在检查：title 忙的时候 title_sel 必须是 1、mux_sel 是 0；drawer 忙的时候 title_sel、mux_sel 都是 0；
+// walker 忙的时候 mux_sel 必须是 1。
 //
-//   Test 1  reset -> pos_load、重画（MODE_SCENE），然后进入输入，player = P1
+//   Test 0  reset -> 开始画面：画 title，不 pos_load、不画场景；PRESS ENTER 每 BLINK 个 cycle 亮 / 灭交替；
+//           开始画面上的 fire 被忽略；重画期间按 start_game 也能开始
+//   Test 1  start_game -> pos_load、重画（MODE_SCENE），然后进入输入，player = P1
 //   Test 2  P1 未命中 -> 交换到 P2，不重画、没有 pos_load，比分不变
 //   Test 3  P2 命中 -> score2 = 1，暂停期间 last_hit = 1，然后 pos_load + 重画，交换到 P1
 //   Test 4  P1 连续命中 3 次（中间 P2 未命中）-> 画 MODE_P1_WIN，draw_done 之后 game_over
 //   Test 5  game_over 之后保持，fire 被忽略
 //   Test 6  enable 之外的 fire（暂停期间）被忽略
-//   Test 7  reset 回到初始状态
+//   Test 7  reset 回到开始画面，start_game 之后重新开始
 //
 // ModelSim：在 Final_Project/ 下  vsim -c -do sim/run_all.do
 `timescale 1ns/1ps
@@ -19,32 +23,36 @@
 module tb_game_ctrl;
     `include "params.vh"
 
-    localparam SHOW = 10, DRAW_LEN = 20, SHOT_LEN = 15;
+    localparam SHOW = 10, DRAW_LEN = 20, SHOT_LEN = 15, TITLE_LEN = 25, BLINK = 60;
 
     reg clk = 0;
     always #10 clk = ~clk;          // 50 MHz
 
-    reg resetn, fire;
+    reg resetn, fire, start_game;
     reg [1:0] next_result;
-    reg draw_done, shot_done;
+    reg draw_done, shot_done, title_done;
     reg [1:0] result;
 
     wire player, last_hit, mux_sel, input_en, start_draw, start_shot, pos_load, show_result, game_over;
+    wire title_sel, start_title, prompt_on;
     wire [1:0] score1, score2, mode;
 
-    game_ctrl #(.SHOW_N(SHOW)) dut (
-        .clk(clk), .resetn(resetn), .fire(fire),
+    game_ctrl #(.SHOW_N(SHOW), .BLINK_N(BLINK)) dut (
+        .clk(clk), .resetn(resetn),
+        .start_game(start_game), .title_done(title_done), .fire(fire),
         .draw_done(draw_done), .shot_done(shot_done), .result(result),
         .player(player), .score1(score1), .score2(score2), .last_hit(last_hit),
         .mux_sel(mux_sel), .mode(mode), .input_en(input_en),
         .start_draw(start_draw), .start_shot(start_shot), .pos_load(pos_load),
-        .show_result(show_result), .game_over(game_over)
+        .show_result(show_result), .game_over(game_over),
+        .title_sel(title_sel), .start_title(start_title), .prompt_on(prompt_on)
     );
 
     integer errors = 0;
     integer draws = 0, shots = 0, loads = 0, show_len = 0, last_show_len = 0;
     integer draw_cnt = 0, shot_cnt = 0;
-    reg draw_busy = 0, shot_busy = 0;
+    integer titles = 0, title_cnt = 0, title_ons = 0, title_offs = 0, title_period = 0, last_title_t = -1, cyc = 0;
+    reg draw_busy = 0, shot_busy = 0, title_busy = 0;
     reg [1:0] last_mode;
     reg prev_draw = 0, prev_shot = 0;
     always @(posedge clk) begin prev_draw <= start_draw; prev_shot <= start_shot; end
@@ -60,9 +68,26 @@ module tb_game_ctrl;
     always @(posedge clk) begin
         draw_done <= 0;
         shot_done <= 0;
+        title_done <= 0;
+        cyc = cyc + 1;
         if (!resetn) begin
-            draw_busy <= 0; shot_busy <= 0;
+            draw_busy <= 0; shot_busy <= 0; title_busy <= 0;
         end else begin
+            if (start_title) begin
+                titles = titles + 1;
+                if (prompt_on) title_ons = title_ons + 1; else title_offs = title_offs + 1;
+                if (last_title_t >= 0) title_period = cyc - last_title_t;
+                last_title_t = cyc;
+                if (title_sel !== 1 || mux_sel !== 0) begin errors = errors + 1; $display("FAIL @%0t: start_title without title_sel", $time); end
+                title_busy <= 1; title_cnt = 0;
+            end else if (title_busy) begin
+                if (title_sel === 1 && mux_sel !== 0) begin errors = errors + 1; $display("FAIL @%0t: mux_sel=1 on the title screen", $time); end
+                title_cnt = title_cnt + 1;
+                if (title_cnt == TITLE_LEN) begin title_busy <= 0; title_done <= 1; end
+            end
+            if (start_draw && title_sel !== 0) begin errors = errors + 1; $display("FAIL @%0t: title_sel=1 at start_draw", $time); end
+            if (draw_busy && title_sel !== 0) begin errors = errors + 1; $display("FAIL @%0t: title_sel=1 while drawing", $time); end
+
             if (start_draw) begin
                 draws = draws + 1;
                 last_mode = mode;
@@ -122,16 +147,43 @@ module tb_game_ctrl;
         end
     endtask
 
+    task press_start;
+        begin
+            @(negedge clk); start_game = 1;
+            @(negedge clk); start_game = 0;
+        end
+    endtask
+
     initial begin
-        resetn = 0; fire = 0; next_result = RES_OFF; result = RES_OFF;
-        draw_done = 0; shot_done = 0;
+        resetn = 0; fire = 0; start_game = 0; next_result = RES_OFF; result = RES_OFF;
+        draw_done = 0; shot_done = 0; title_done = 0;
         repeat (3) @(negedge clk);
         resetn = 1;
 
+        // ---------- Test 0 ----------
+        $display("Test 0: reset -> title screen, blinking prompt, waits for start_game");
+        repeat (4 * BLINK + 10) @(negedge clk);
+        check(title_sel == 1, "should still be on the title screen");
+        check(titles == 5, "title should be redrawn once per BLINK cycles (5 draws in 4 periods)");
+        check(title_ons == 3 && title_offs == 2, "prompt should alternate on / off, starting on");
+        check(title_period == BLINK, "blink period should be BLINK_N cycles");
+        if (title_period != BLINK) $display("      blink period = %0d", title_period);
+        check(loads == 0 && draws == 0, "title screen should not pos_load or draw the scene");
+        check(input_en == 0, "input_en should be 0 on the title screen");
+        fire = 1; @(negedge clk); fire = 0;
+        repeat (5) @(negedge clk);
+        check(shots == 0 && title_sel == 1, "fire should be ignored on the title screen");
+        // 在重画期间（title 忙）按 start_game
+        wait (start_title); @(negedge clk);
+        repeat (5) @(negedge clk);
+        check(title_busy == 1, "test setup: title should be busy");
+        press_start;
+
         // ---------- Test 1 ----------
-        $display("Test 1: reset -> new round, draw scene, input");
+        $display("Test 1: start_game -> new round, draw scene, input");
         wait (input_en);
         @(negedge clk);
+        check(title_sel == 0, "title_sel should be 0 after the game starts");
         check(loads == 1, "expected 1 pos_load after reset");
         check(draws == 1, "expected 1 draw after reset");
         check(last_mode == MODE_SCENE, "first draw mode is not MODE_SCENE");
@@ -193,11 +245,16 @@ module tb_game_ctrl;
         check(input_en == 0, "input_en should be 0 after game over");
 
         // ---------- Test 7 ----------
-        $display("Test 7: reset restarts the game");
+        $display("Test 7: reset -> title screen, start_game restarts the game");
+        titles = 0;
         resetn = 0; @(negedge clk); @(negedge clk); resetn = 1;
         check(score1 == 0 && score2 == 0 && player == 0 && game_over == 0, "reset did not clear state");
+        repeat (TITLE_LEN + 10) @(negedge clk);
+        check(title_sel == 1 && titles == 1 && prompt_on == 1, "reset should go back to the title screen");
+        check(draws == 5 && loads == 4, "title screen should not draw the scene");
+        press_start;
         wait (input_en); @(negedge clk);
-        check(draws == 6 && loads == 5, "reset should pos_load and redraw");
+        check(draws == 6 && loads == 5, "start_game should pos_load and redraw");
 
         if (errors == 0) $display("PASS: all tests passed");
         else             $display("FAILED: %0d error(s)", errors);

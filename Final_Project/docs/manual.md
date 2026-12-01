@@ -49,14 +49,15 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 | `-` | 切换当前系数的正负号 |
 | `Backspace` | 把当前系数清零 |
 | `Tab` | 切换选中的系数（`a` ↔ `b`） |
-| `Enter` | 发射 |
-| `KEY0` | 重置整个游戏 |
+| `Enter` | 发射；在开始画面上 = 开始游戏 |
+| `KEY0` | 重置整个游戏（回到开始画面） |
 | `SW9` = 1 | **Debug input mode**（不需要键盘，见 §6.7） |
 
 每个玩家的 `a`、`b` 会保留到下一回合，所以可以在上一发的基础上微调，不用重新输入。
 
 ### 玩家能看到什么
 
+- **开始画面**：reset 后显示 “GRAPH WAR” 标题、两个玩家和一条虚线弹道，下方的 PRESS ENTER 按钮每 0.5 秒亮 / 灭一次。按 `Enter`（或 `KEY3`）开始第一局。版面见 `docs/title_screen.png`。
 - **VGA**（“夜空”配色）：深夜蓝背景；P1 = 天蓝色方块（左侧），P2 = 珊瑚色方块（右侧）；石板灰圆形障碍物；P1 的曲线为浅青色，P2 的为杏黄色。游戏结束时，整个屏幕填满获胜者的颜色。
 - **HEX5 / HEX4**：P1 比分 / P2 比分。
 - **HEX3..HEX0**：当前玩家选中的系数，显示正负号和 3 位十进制数字（例如 `- 1 2 5`）。
@@ -103,18 +104,22 @@ flowchart LR
     OG["obstacle_gen<br/>LFSR (Will)"] -->|obs| OM
     OM["obstacle_map (Will)"] -.->|wall| CW
     OM -.->|wall| SD
+    GC -->|start_title, prompt_on| TS["title_screen<br/>ink ROM"]
+    TS -->|x, y, colour, plot| MX
     SD -->|x, y, colour, plot| MX["pixel_mux<br/>(Tony)"]
     CW -->|x, y, plot| MX
-    GC -->|mux_sel, player| MX
+    GC -->|mux_sel, title_sel, player| MX
     MX --> VGA["vga_adapter<br/>(course IP)"] --> MON["VGA monitor"]
     GC -->|scores, player, flags| ST["status_display<br/>(Tony)"]
     CE -->|selected coef, field| ST
     ST --> HEX["HEX5..0, LEDR"]
 ```
 
+**开始画面：** reset 后 `game_ctrl` 先让 `title_screen` 画开始画面，每 0.5 秒重画一遍让 PRESS ENTER 闪烁；收到 Enter（或 `KEY3`）后进入第一局。
+
 **一个回合的数据流：** （只在新一局开始时）`position_gen` 和 `obstacle_gen` 换一组新的位置和障碍物，`game_ctrl` 让 `scene_drawer` 重画场景，同时清掉所有旧曲线 → 启用 `coef_entry` → 收到 `fire` 后启动 `curve_walker` → walker 每个 `tick` 让 `func_eval_poly` 前进一步，换算成屏幕 y，补线并逐 pixel 做碰撞检测，再经 `pixel_mux` 送到 VGA → 回报 `done` + `result` → `game_ctrl` 更新比分并交换回合。未命中时不重画，直接进入下一名玩家的输入。
 
-**任何时刻只有一个模块在写 VGA。** `mux_sel` 由 `game_ctrl` 控制，scene drawer 和 walker 不会同时运行。
+**任何时刻只有一个模块在写 VGA。** `mux_sel` 和 `title_sel` 由 `game_ctrl` 控制，scene drawer 和 walker 不会同时运行；开始画面期间 `title_sel = 1`，VGA 只接 `title_screen`。
 
 ---
 
@@ -145,6 +150,7 @@ flowchart LR
 | `C_OBS` | `9'b010_010_011` | 障碍物（石板灰） |
 | `C_CURVE1` | `9'b100_111_111` | P1 曲线（浅青） |
 | `C_CURVE2` | `9'b111_110_011` | P2 曲线（杏黄） |
+| `C_CREAM` | `9'b111_111_110` | 开始画面的天空和按钮（奶白） |
 
 把这些颜色和下面的几何常量放进共用的 `params.vh`，所有文件都 `` `include `` 它。同一个常量绝不在两处硬编码。
 
@@ -372,11 +378,14 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 | 游戏结束 | `HEX3..0` 显示 `P  1` / `P  2`；所有 `LEDR` 以 2 Hz 闪烁 |
 
 ### 6.10 `pixel_mux` [Tony] — comb.
-`mux_sel = 0` → 输出 `scene_drawer` 的信号。`mux_sel = 1` → 输出 walker 的 `px, py, plot`，颜色为 `player ? C_CURVE2 : C_CURVE1`。
+`mux_sel = 0` → 输出 `scene_drawer` 的信号（`title_sel = 1` 时换成 `title_screen` 的信号）。`mux_sel = 1` → 输出 walker 的 `px, py, plot`，颜色为 `player ? C_CURVE2 : C_CURVE1`。开始画面期间 `mux_sel` 一定是 0。
 
 ### 6.11 `game_ctrl` [Will]
 | State | `mux_sel` | 输出 / 动作 | 下一状态 |
 |---|---|---|---|
+| `S_TITLE_DRAW` | 0 | `title_sel=1`，`start_title=1`；`count ← 1` | `S_TITLE_WAIT` |
+| `S_TITLE_WAIT` | 0 | `title_sel=1`；`count++` | `start_game` → `S_NEW_ROUND`；`title_done` → `S_TITLE` |
+| `S_TITLE` | 0 | `title_sel=1`；`count++` | `start_game` → `S_NEW_ROUND`；`count = BLINK_N − 1` → 翻转 `prompt_on`，`S_TITLE_DRAW` |
 | `S_NEW_ROUND` | 0 | `pos_load=1`（`position_gen` 换位置，`obstacle_gen` 换地图） | `S_DRAW` |
 | `S_DRAW` | 0 | `start_draw=1`，`mode=MODE_SCENE` | `S_WAIT_DRAW` |
 | `S_WAIT_DRAW` | 0 | | `draw_done` → `S_INPUT` |
@@ -390,8 +399,13 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 
 **`mux_sel` 是电平信号，由 state 直接译码**（上表第二列），不是只在某一拍拉高的 pulse。walker 在 `S_SHOOT`、`S_WAIT_SHOT` 期间一直在画点，`scene_drawer` 在 `S_DRAW`/`S_WAIT_DRAW`、`S_OVER_DRAW`/`S_WAIT_OVER` 期间一直在扫屏，这些 state 里 `mux_sel` 都必须保持对应的值。`mode` 只需要在 `start_draw` 那一拍有效，由 `scene_drawer` 锁存（§6.8）。
 
-Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
-输出：`player`、`score1`、`score2`、`mux_sel`、`mode`、`input_en`、`start_draw`、`start_shot`、`pos_load`、`last_hit`、`game_over`。
+Reset → `S_TITLE_DRAW`，`player = P1`，比分清零，`prompt_on = 1`。
+输入：`start_game` = 键盘 Enter 的 `key_ev` 或 `KEY3` 的 pulse（top level 里产生，开始画面上没有键盘也能开始）；`title_done` 来自 `title_screen`。
+输出：`player`、`score1`、`score2`、`mux_sel`、`title_sel`、`mode`、`input_en`、`start_draw`、`start_shot`、`start_title`、`prompt_on`、`pos_load`、`last_hit`、`game_over`。
+
+**开始画面的闪烁：** `S_TITLE_DRAW` 到下一次 `S_TITLE_DRAW` 正好 `BLINK_N` 个 cycle（`BLINK_CYCLES` = 25,000,000，0.5 秒，包括重画的 6 ms），每次翻转 `prompt_on` 并整屏重画一遍。`count` 和 `S_SHOW` 共用。重画期间（`S_TITLE_WAIT`）按 Enter 也会直接开始：`scene_drawer` 会重画整个屏幕，`title_screen` 剩下的 pixel 因为 `title_sel = 0` 不会写进 VGA。
+开始游戏的那次 Enter 不会同时发射：那一拍 `input_en = 0`，`coef_entry` 不理它。
+第一局的 `pos_load` 在玩家按 Enter 时才发生，所以第一局的位置和障碍物也是随机的（`OBS_DEFAULT`、`PY_RESET` 只是 reset 时的初值，实际游戏里看不到）。
 `dir = player`；walker 的 `x0/y0 = player ? (P2X, p2y) : (P1X, p1y)`；`tx/ty` 取另一方。
 
 ### 6.12 `obstacle_gen` [Will]
@@ -413,6 +427,27 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 
 **速度：** 仿真 10 万张地图，平均 185 个 cycle（3.7 µs）一张，最长 832 个 cycle。两次 `pos_load` 之间至少要画一屏（307,200 个 cycle），所以每局一定拿到新地图。不会卡住：圆心的 x 范围至少 320 px 宽，而一个圆“禁止别的圆心进入”的范围直径最多 260 px（(60 + 60 + 10) × 2），放好 2 个圆以后一定还有地方放第 3 个。
 
+
+### 6.13 `title_screen` — 开始画面
+用 raster scan 画开始画面：307,200 个 pixel，每 cycle 一个（约 6.1 ms），和 `scene_drawer` 一样。
+
+| Port | 方向 | 位宽 | 说明 |
+|---|---|---|---|
+| `start` | in | 1 | pulse |
+| `prompt_on` | in | 1 | 在 `start` 时锁存：1 = 画 PRESS ENTER 按钮，0 = 按钮区域画成地面颜色 |
+| `x`, `y`, `colour`, `plot` | out | 10, 9, 9, 1 | |
+| `done` | out | 1 | 最后一个 pixel 写完之后的那一拍 pulse |
+| 参数 `INK_FILE` | | | 墨水 ROM 的 `$readmemh` 路径；Quartus 用默认的 `title_ink.mem`（相对 `quartus/`），仿真传 `quartus/title_ink.mem` |
+
+画面分两层，这样不用存一整张 640×480 的彩色图（那要 2.76 Mbit，放不下）：
+
+- **形状层**（比较器）：`y >= 300` 是深蓝地面，以上是 `C_CREAM`；P1 半圆圆心 (150, 300) r = 100（`C_P1`），P2 半圆 (490, 300) r = 80（`C_P2`）；P1 方块 x 139–160、y 280–299（`C_BG`），P2 方块 x 479–500（`C_CREAM`）；按钮 x 215–424、y 400–435。
+- **墨水层**（ROM）：标题、虚线弹道、P1/P2 标签、按钮上的字。1 bit/pixel，38,400 × 8 bit = 307,200 bit（约 38 个 M10K）。byte `k = y·80 + x/8`，bit `x mod 8`。由 `tools/build_title_screen.py` 生成 `quartus/title_ink.mem`，同时生成预览 `docs/title_screen.png`、`docs/title_screen_off.png`。
+
+墨水的颜色由位置决定：地面以上 → `C_BG`；按钮里 → `C_BG`（按钮灭的时候整个按钮区域都是 `C_BG`）；地面上其他地方 → `x < 320` 为 `C_P1`，否则 `C_P2`。
+
+ROM 是同步读（这样 Quartus 才会放进 M10K），所以多一级 pipeline：计数器 `(cx, cy)` 发出地址，下一拍 `x, y, plot` 和 ROM 输出一起有效，`colour` 由组合逻辑算出。改版面时 `title_screen.v` 和 `build_title_screen.py` 里的常量要一起改。
+
 ---
 
 ## 7. Top-level 引脚分配
@@ -423,7 +458,7 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 |---|---|
 | `CLOCK_50` | 系统 clock |
 | `KEY[0]` | reset（active-low） |
-| `KEY[1..3]` | debug：载入 a / 载入 b / 发射 |
+| `KEY[1..3]` | debug：载入 a / 载入 b / 发射；开始画面上 `KEY3` = 开始游戏 |
 | `SW[9]` | 开启 debug mode；`SW[7:0]` 为 debug 输入值 |
 | `PS2_CLK`, `PS2_DAT` | 键盘（inout） |
 | `HEX5..HEX0`, `LEDR[9:0]` | 见 §6.9 |
@@ -469,7 +504,8 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 | `ps2_decoder` | `1C` → 一个事件；`1C 1C 1C` → 只有一个事件；`F0 1C` → 没有事件，之后 `1C` → 一个事件；`E0 75` → `ext=1`；按住 1 再按 2 后先松开 1（`16 1E F0 16`）→ 回到 `NORMAL`，之后 `1E` 的重复仍被过滤 |
 | `coef_entry` | 输入 `1 2 5` → 125；`9 9 9 9` → 保持 999（不会回绕成 783）；`-` 切换符号；Backspace → 0；Tab 切换字段；P1、P2 的值互不影响；`enable=0` 时忽略按键；debug mode 能载入 `SW` |
 | `status_display` | 0、9、10、99、100、999 的 BCD；符号位不亮 / 显示负号 |
-| `game_ctrl` | 未命中 → 交换玩家，**不重画**，直接进入 `S_INPUT`；命中 → 比分 +1，`pos_load`，重画；第三次命中 → 以正确的获胜者 mode 进入 `S_OVER_DRAW`，等 `draw_done` 后进入 `S_OVER`；`mux_sel` 在每个 state 都等于 §6.11 表中的值 |
+| `title_screen` | `plot` 恰好 307,200 次，每个 pixel 写一次，`done` 在最后一次写入后一拍；天空、地面、半圆、方块、按钮的颜色；标题 / 弹道 / 标签 / 按钮文字的墨水都在；`prompt_on = 0` 时按钮区域全是 `C_BG`，其他 pixel 和 `prompt_on = 1` 完全一样；忙的时候 `start` 被忽略 |
+| `game_ctrl` | reset → 开始画面，不 `pos_load`、不画场景；`prompt_on` 每 `BLINK_N` 个 cycle 翻转一次并重画；开始画面上 `fire` 被忽略；重画期间按 `start_game` 也能开始；未命中 → 交换玩家，**不重画**，直接进入 `S_INPUT`；命中 → 比分 +1，`pos_load`，重画；第三次命中 → 以正确的获胜者 mode 进入 `S_OVER_DRAW`，等 `draw_done` 后进入 `S_OVER`；`mux_sel` 在每个 state 都等于 §6.11 表中的值 |
 
 板上 / DESim 检查：VGA 场景和曲线先在 DESim（Windows）上验证；键盘只能在真实的板子上测。
 
@@ -494,7 +530,7 @@ Reset → `S_NEW_ROUND`，`player = P1`，比分清零。
 |---|---|---|
 | ~~2026 版 `vga_adapter` 不支持 320×240 × 9-bit~~ | **已关闭（2026-11-11）：已确认支持** | Tony |
 | 640×480 的背景 `.mif` | 已生成全 0 的 `quartus/black_640_9.mif` | Tony |
-| 640×480 的 frame buffer 约占 68% 的 M10K | 还没在 Quartus 里编译确认；如果放不下，退回 320×240（`git` 里有改动前的版本） | 两人 |
+| 640×480 的 frame buffer 约占 68% 的 M10K；开始画面的墨水 ROM 再加 307,200 bit（约 38 个 M10K） | 还没在 Quartus 里编译确认；如果放不下，先把墨水 ROM 改成只存有字的行，再不行退回 320×240（`git` 里有改动前的版本） | 两人 |
 | 圆形碰撞检测用了乘法（两个 `obstacle_map` 各 6 个平方，`obstacle_gen` 6 个） | 还没在 Quartus 里确认 timing。最长的组合路径是：坐标寄存器 → 减法 → 平方 → 加法 → 比较 → `colour` / `wall`，预计在 20 ns 以内；如果不过，把 `wall` 打一拍 | Will |
 | 演示当天键盘不可靠 | Debug mode（SW + KEY）可以完全替代 | Tony |
 | 集成太晚 | 每周 build-up；milestone 版本打 tag | 两人 |
@@ -616,3 +652,4 @@ python3 tools/golden.py shoot -a 0 -b 0 --y1 240 --obs 250,240,50/400,400,40/480
 | 0.3.2 | 2026-11-11 | 颜色改为“夜空”配色（§1、§4.3） |
 | 0.4 | 2026-11-25 | 分辨率改为 640×480：坐标位宽 x `[9:0]`、y `[8:0]`；所有几何常量 ×2（`PR = 8`）；LFSR 取 8 bit；`RATE_N = 125,000`；evaluator 改为 Q15.26，曲线形状不变；附录 B 重算（D3–D5、D9、D12、§4、§5、§6、§7、§9–§11、附录 B） |
 | 0.5 | 2026-11-25 | 障碍物改为 3 个随机圆形：每局开始时由新 module `obstacle_gen` 生成（半径 30–60，整个圆在 x 100–539，互不重叠且间隔 ≥ 10 px）；`obstacle_map` 改为判断是否在圆内；`scene_drawer`、`curve_walker` 增加 `obs` 输入；附录 B 改用默认地图重算（§1、D6、D7、D9、§3、§4.5、§6.2、§6.3、§6.8、§6.11、§6.12、§9、§11、附录 B） |
+| 0.6 | 2026-12-01 | 新增开始画面：`title_screen`（形状层 + 1-bit 墨水 ROM）、`game_ctrl` 新增 `S_TITLE_DRAW` / `S_TITLE_WAIT` / `S_TITLE`，PRESS ENTER 每 0.5 秒闪烁，Enter 或 `KEY3` 开始；`pixel_mux` 增加 `title_sel`；新增 `C_CREAM`、`BLINK_CYCLES`；第一局的地图和位置因此也是随机的（§1、§3、§4.3、§6.10、§6.11、§6.13、§7、§9、§11） |

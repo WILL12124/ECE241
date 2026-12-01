@@ -6,18 +6,21 @@
 //                                     game_ctrl ---- start_shot / start_draw / mux_sel / player ----
 //                                        |  pos_load -> position_gen -> p1y,p2y -> scene_drawer, walker
 //                                        |  pos_load -> obstacle_gen -> obs     -> scene_drawer, walker
-//   scene_drawer --+
-//                  +--> pixel_mux --> vga_adapter --> VGA
+//   title_screen --+                         （开始画面：reset 后显示，Enter / KEY3 开始）
+//   scene_drawer --+--> pixel_mux --> vga_adapter --> VGA
 //   curve_walker --+
 //   game_ctrl / coef_entry --> status_display --> HEX5..0, LEDR
 //
-// 引脚：KEY0 = reset（active-low），KEY1/KEY2/KEY3 = debug 载入 a / 载入 b(c) / 发射，
+// 引脚：KEY0 = reset（active-low），KEY1/KEY2/KEY3 = debug 载入 a / 载入 b(c) / 发射（开始画面上 KEY3 = 开始），
 //       SW9 = debug mode，SW8 = KEY2 载入 c，SW7..0 = debug 输入值
 //
-// 参数 RATE / SHOW 只是为了仿真能改小：上板用默认值（manual 里的 RATE_N、SHOW_CYCLES）
+// 参数 RATE / SHOW / BLINK 只是为了仿真能改小：上板用默认值（manual 里的 RATE_N、SHOW_CYCLES、BLINK_CYCLES）
+// 参数 TITLE_INK：开始画面墨水 ROM 的路径（Quartus 相对 quartus/，仿真传 "quartus/title_ink.mem"）
 module graph_war_top #(
-    parameter RATE = 125_000,           // rate_div：每 RATE 个 cycle 走一列
-    parameter SHOW = 50_000_000         // game_ctrl：每发之后暂停 1 秒
+    parameter RATE  = 125_000,          // rate_div：每 RATE 个 cycle 走一列
+    parameter SHOW  = 50_000_000,       // game_ctrl：每发之后暂停 1 秒
+    parameter BLINK = 25_000_000,       // game_ctrl：PRESS ENTER 亮 / 灭各 0.5 秒
+    parameter TITLE_INK = "title_ink.mem"
 ) (
     input CLOCK_50,
     input [3:0] KEY,
@@ -67,18 +70,24 @@ module graph_war_top #(
         .key_code(key_code), .key_ext(key_ext), .key_ev(key_ev)
     );
 
+    // 开始画面：键盘 Enter，或者 KEY3（没有键盘、只用 debug mode 的时候）
+    wire start_game = (key_ev && key_code == KEY_ENTER) || key_p[3];
+
     // ---------------------------------------------------------------- game_ctrl
-    wire fire, draw_done, shot_done;
+    wire fire, draw_done, shot_done, title_done;
     wire [1:0] result, score1, score2, mode;
     wire player, last_hit, mux_sel, input_en, start_draw, start_shot, pos_load, show_result, game_over;
+    wire title_sel, start_title, prompt_on;
 
-    game_ctrl #(.SHOW_N(SHOW)) ctrl (
-        .clk(clk), .resetn(resetn), .fire(fire),
+    game_ctrl #(.SHOW_N(SHOW), .BLINK_N(BLINK)) ctrl (
+        .clk(clk), .resetn(resetn),
+        .start_game(start_game), .title_done(title_done), .fire(fire),
         .draw_done(draw_done), .shot_done(shot_done), .result(result),
         .player(player), .score1(score1), .score2(score2), .last_hit(last_hit),
         .mux_sel(mux_sel), .mode(mode), .input_en(input_en),
         .start_draw(start_draw), .start_shot(start_shot), .pos_load(pos_load),
-        .show_result(show_result), .game_over(game_over)
+        .show_result(show_result), .game_over(game_over),
+        .title_sel(title_sel), .start_title(start_title), .prompt_on(prompt_on)
     );
 
     // ---------------------------------------------------------------- 系数输入
@@ -143,12 +152,23 @@ module graph_war_top #(
         .x(sx), .y(sy), .colour(scolour), .plot(splot), .done(draw_done)
     );
 
+    // ---------------------------------------------------------------- 开始画面
+    wire [9:0] ttl_x;
+    wire [8:0] ttl_y, ttl_colour;
+    wire       ttl_plot;
+    title_screen #(.INK_FILE(TITLE_INK)) title (
+        .clk(clk), .resetn(resetn), .start(start_title), .prompt_on(prompt_on),
+        .x(ttl_x), .y(ttl_y), .colour(ttl_colour), .plot(ttl_plot), .done(title_done)
+    );
+
     // ---------------------------------------------------------------- VGA
     wire [9:0] vx;
     wire [8:0] vy, vcolour;
     wire       vplot;
     pixel_mux mux (
         .mux_sel(mux_sel), .player(player),
+        .title_sel(title_sel),
+        .title_x(ttl_x), .title_y(ttl_y), .title_colour(ttl_colour), .title_plot(ttl_plot),
         .scene_x(sx), .scene_y(sy), .scene_colour(scolour), .scene_plot(splot),
         .px(cpx), .py(cpy), .curve_plot(cplot),
         .x(vx), .y(vy), .colour(vcolour), .plot(vplot)

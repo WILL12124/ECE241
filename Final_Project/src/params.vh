@@ -34,6 +34,7 @@ localparam [COLOUR_W-1:0] C_P2     = 9'b111_010_010;  // P2 方块（橙红，#F
 localparam [COLOUR_W-1:0] C_OBS    = 9'b010_010_011;  // 障碍物（石板灰）
 localparam [COLOUR_W-1:0] C_CURVE1 = 9'b100_111_111;  // P1 曲线（浅青）
 localparam [COLOUR_W-1:0] C_CURVE2 = 9'b111_110_011;  // P2 曲线（杏黄）
+localparam [COLOUR_W-1:0] C_CREAM  = 9'b111_111_110;  // 开始画面的天空 / 按钮（奶白）
 
 // ---------------------------------------------------------------- players (§4.4, §6.5)
 localparam P1X           = 32;           // [manual] P1 方块中心 x
@@ -60,7 +61,8 @@ localparam OBS_X_MAX   = 539;            // [manual] 圆最右边的 pixel <= 53
 localparam OBS_R_MIN   = 30;             // [manual]
 localparam OBS_R_MAX   = 60;             // [manual]
 localparam OBS_GAP     = 10;             // [manual] 两个圆边之间至少留的距离
-// reset 后第一局用的固定地图（也是 testbench 的参考地图），满足上面所有规则
+// reset 时 obstacle_gen 的初始地图（也是 testbench 的参考地图），满足上面所有规则。
+// 有开始画面以后，第一局在按 Enter 时才 pos_load，那时 obstacle_gen 早就生成好随机地图了，所以实际游戏里看不到它
 localparam [74:0] OBS_DEFAULT = {6'd40, 9'd380, 10'd480,    // 圆 2：(480,380) r=40
                                  6'd45, 9'd140, 10'd390,    // 圆 1：(390,140) r=45
                                  6'd50, 9'd320, 10'd240};   // 圆 0：(240,320) r=50
@@ -89,6 +91,7 @@ localparam [1:0] RES_HIT  = 2'b10;       // [manual] 命中
 // ---------------------------------------------------------------- timing (§6.4, §6.11)
 localparam RATE_N        = 125_000;      // [manual] rate_div 默认值：每 N 个 cycle 走一列（400 列/秒，走完 640 列和原来一样 1.6 秒）
 localparam SHOW_CYCLES   = 50_000_000;   // [manual] 每发之后曲线停留 1 秒
+localparam BLINK_CYCLES  = 25_000_000;   // [manual] 开始画面 PRESS ENTER 每 0.5 秒亮 / 灭一次
 
 // ---------------------------------------------------------------- game (§6.11, D7)
 localparam WIN_SCORE     = 3;            // [manual] 先命中 3 次获胜

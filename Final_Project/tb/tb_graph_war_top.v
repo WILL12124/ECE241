@@ -2,12 +2,15 @@
 //
 // vga_adapter 和 PS2_Controller 用 tb/top_stubs.v 里的替身（见那个文件的说明）。
 // rate_div 用 RATE=4，暂停用 SHOW=10，这样一局只要几十万个 cycle。
+// 开始画面闪烁用 BLINK=400,000（比画一遍的 307,200 长）。
 //
-//   Test 1  reset -> 画出整个场景：307,200 次写入；第一局用 OBS_DEFAULT；P1/P2 方块、圆心、背景颜色正确；LEDR9 = 轮到 P1
+//   Test 0  reset -> 开始画面：画满 307,200 个 pixel，按钮亮；下一遍按钮灭；P1/P2 位置不变
+//   Test 1  按 Enter -> 画出整个场景：307,200 次写入；第一局已经是随机地图；P1/P2 方块、圆心、背景颜色正确；LEDR9 = 轮到 P1
 //   Test 2  P1 用键盘输入 2、5 -> HEX1/HEX0 显示 2 5
 //   Test 3  P1 按 Enter -> 画出 P1 颜色的曲线；未命中 -> 不重画，轮到 P2（LEDR8）
 //   Test 4  P2 用 debug mode（SW9 + KEY1/KEY3）发射 -> 画出 P2 颜色的曲线，回到 P1
 //   Test 5  P1 只用键盘：Backspace 清零、- 变号、Tab 切到 b，输入 a=-30、b=64，Enter 发射
+//   Test 6  再 reset 一次，用 KEY3 离开开始画面
 //   全程：VGA 没有越界的写入
 // 结束时把画面存成 sim/top_frame.ppm，可以直接打开看。
 //
@@ -28,7 +31,7 @@ module tb_graph_war_top;
     wire [7:0] VGA_R, VGA_G, VGA_B;
     wire VGA_HS, VGA_VS, VGA_BLANK_N, VGA_SYNC_N, VGA_CLK;
 
-    graph_war_top #(.RATE(4), .SHOW(10)) dut (
+    graph_war_top #(.RATE(4), .SHOW(10), .BLINK(400_000), .TITLE_INK("quartus/title_ink.mem")) dut (
         .CLOCK_50(clk), .KEY(KEY), .SW(SW), .PS2_CLK(PS2_CLK), .PS2_DAT(PS2_DAT),
         .HEX5(HEX5), .HEX4(HEX4), .HEX3(HEX3), .HEX2(HEX2), .HEX1(HEX1), .HEX0(HEX0),
         .LEDR(LEDR),
@@ -97,15 +100,36 @@ module tb_graph_war_top;
         repeat (5) @(negedge clk);
         KEY[0] = 1;
 
+        // ---------- Test 0 ----------
+        $display("Test 0: reset shows the title screen");
+        wait (dut.title_done);
+        repeat (5) @(negedge clk);
+        check(dut.vga.writes == NUM_PIXELS, "title screen should write exactly 307200 pixels");
+        check(dut.vga.pixel(5, 5) == C_CREAM, "title sky should be cream");
+        check(dut.vga.pixel(5, 475) == C_BG, "title ground should be navy");
+        check(dut.vga.pixel(218, 403) == C_CREAM, "PRESS ENTER button should be on");
+        check(dut.input_en == 0 && dut.pos_load == 0, "game should not start before Enter");
+        tap(KEY_5);                           // 数字键在开始画面上没用
+        check(dut.title_sel == 1 && dut.a == 0, "digit keys should be ignored on the title screen");
+        wait (dut.start_title);
+        wait (dut.title_done);
+        repeat (5) @(negedge clk);
+        check(dut.vga.pixel(218, 403) == C_BG, "PRESS ENTER button should blink off");
+        check(dut.vga.pixel(5, 5) == C_CREAM, "rest of the title screen should stay");
+
         // ---------- Test 1 ----------
-        $display("Test 1: reset draws the scene");
+        $display("Test 1: Enter starts the game and draws the scene");
+        writes_before = dut.vga.writes;
+        tap(KEY_ENTER);
         wait (dut.input_en);
         repeat (5) @(negedge clk);
         p1y_now = dut.p1y; p2y_now = dut.p2y;
-        check(dut.vga.writes == NUM_PIXELS, "scene draw should write exactly 307200 pixels");
+        check(dut.vga.writes - writes_before == NUM_PIXELS, "scene draw should write exactly 307200 pixels");
+        check(dut.input_en == 1 && dut.mux_sel == 1, "the Enter that starts the game should not also fire");
         check(dut.vga.pixel(P1X, p1y_now) == C_P1, "P1 block colour");
         check(dut.vga.pixel(P2X, p2y_now) == C_P2, "P2 block colour");
-        check(dut.obs === OBS_DEFAULT, "first round should use the default obstacle map");
+        // 有了开始画面以后，第一局的 pos_load 在按 Enter 的时候才发生，所以地图已经是随机的（不再是 OBS_DEFAULT）
+        check(dut.obs !== OBS_DEFAULT, "first round should use a random obstacle map, not the reset default");
         for (i = 0; i < OBS_N; i = i + 1)
             check(dut.vga.pixel(dut.obs[25*i +: 10], dut.obs[25*i + 10 +: 9]) == C_OBS,
                   "obstacle colour at a circle centre");
@@ -172,8 +196,6 @@ module tb_graph_war_top;
         check(dut.vga.writes > writes_before, "keyboard fire should draw a curve");
         check(dut.game_over || dut.player == 1 || dut.result == RES_HIT, "turn should pass to P2 after a miss");
 
-        check(dut.vga.bad_writes == 0, "VGA write outside 640x480");
-
         // 存一张画面
         fd = $fopen("sim/top_frame.ppm", "w");
         $fwrite(fd, "P3\n640 480\n7\n");
@@ -183,6 +205,20 @@ module tb_graph_war_top;
                 $fwrite(fd, "%0d %0d %0d\n", p[8:6], p[5:3], p[2:0]);
             end
         $fclose(fd);
+
+        // ---------- Test 6 ----------
+        $display("Test 6: reset again, KEY3 leaves the title screen");
+        KEY[0] = 0; repeat (5) @(negedge clk); KEY[0] = 1;
+        wait (dut.title_done);
+        repeat (5) @(negedge clk);
+        check(dut.title_sel == 1 && dut.vga.pixel(5, 5) == C_CREAM, "reset should show the title screen again");
+        press(3);
+        wait (dut.input_en);
+        repeat (5) @(negedge clk);
+        check(dut.vga.pixel(320, 0) == C_BG, "KEY3 should start the game and draw the scene");
+        check(dut.score1 == 0 && dut.score2 == 0, "scores should be 0 after reset");
+
+        check(dut.vga.bad_writes == 0, "VGA write outside 640x480");
 
         if (errors == 0) $display("PASS: all tests passed");
         else             $display("FAILED: %0d error(s)", errors);
