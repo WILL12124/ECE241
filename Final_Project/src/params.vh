@@ -32,17 +32,24 @@ localparam [COLOUR_W-1:0] C_BG     = 9'b000_001_001;  // 背景（深夜蓝，#0
 localparam [COLOUR_W-1:0] C_P1     = 9'b010_101_101;  // P1 方块（青绿，#5BC0BE）
 localparam [COLOUR_W-1:0] C_P2     = 9'b111_010_010;  // P2 方块（橙红，#FF5B42）
 localparam [COLOUR_W-1:0] C_OBS    = 9'b010_010_011;  // 障碍物（石板灰）
-localparam [COLOUR_W-1:0] C_CURVE1 = 9'b100_111_111;  // P1 曲线（浅青）
-localparam [COLOUR_W-1:0] C_CURVE2 = 9'b111_110_011;  // P2 曲线（杏黄）
+localparam [COLOUR_W-1:0] C_CURVE1 = 9'b111_111_000;  // P1 曲线（Pikachu 黄）
+localparam [COLOUR_W-1:0] C_CURVE2 = 9'b101_011_111;  // P2 曲线（Gengar 紫）
 localparam [COLOUR_W-1:0] C_CREAM  = 9'b111_111_110;  // 开始画面的天空 / 按钮（奶白）
 
 // ---------------------------------------------------------------- players (§4.4, §6.5)
-localparam P1X           = 32;           // [manual] P1 方块中心 x
-localparam P2X           = 607;          // [manual] P2 方块中心 x（= 639 - 32，和 P1 对称）
-localparam PR            = 8;            // [manual] 方块半边长：17x17 = 中心 ± 8，命中判定也用它
+localparam P1X           = 32;           // [manual] P1（Pikachu）sprite 中心 x
+localparam P2X           = 607;          // [manual] P2（Gengar）sprite 中心 x（= 639 - 32，和 P1 对称）
+localparam PR            = 16;           // [manual] sprite 半边长：33x33 = 中心 ± 16。命中 = 框里不透明的 pixel（sprite_mask）
 localparam PY_MIN        = 100;          // [manual] 随机 y = PY_MIN + lfsr[7:0]
 localparam PY_MAX        = PY_MIN + 255; // [derived] 355
 localparam PY_RESET      = 240;          // [manual] reset 时双方的 y
+
+// 左上角的回合标签（turn_label）：x LBL_X0..LBL_X0+LBL_W-1，y LBL_Y0..LBL_Y0+LBL_H-1
+// 在障碍物区域（x >= OBS_X_MIN）左边、玩家（y >= PY_MIN - PR）上面，所以不会盖住它们；曲线不画进这个框
+localparam LBL_X0        = 4;
+localparam LBL_Y0        = 4;
+localparam LBL_W         = 88;           // x 4..91
+localparam LBL_H         = 22;           // y 4..25
 
 // ---------------------------------------------------------------- obstacles (§4.5)
 // 3 个圆，每局开始（pos_load）由 obstacle_gen 随机生成，在一局之内不变。

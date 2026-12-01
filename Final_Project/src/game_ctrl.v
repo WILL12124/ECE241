@@ -2,9 +2,9 @@
 //
 // 开始画面：reset 后先画 title_screen，PRESS ENTER 每 BLINK_N 个 cycle 亮 / 灭一次（每次重画一遍），
 //   按 Enter（或 KEY3）进入第一局
-// 新一局：pos_load -> 重画场景 -> 等待输入 -> 发射 -> 等 walker 结束 -> 暂停 1 秒
+// 新一局：pos_load -> 重画场景 -> 画回合标签 -> 等待输入 -> 发射 -> 等 walker 结束 -> 暂停 1 秒
 //   命中：比分 +1；到 3 分就画胜利画面，否则交换玩家并重新开一局（重画，清掉旧曲线）
-//   未命中：交换玩家，直接回到输入（不重画，曲线留在屏幕上）
+//   未命中：交换玩家，重画左上角的回合标签，回到输入（不重画场景，曲线留在屏幕上）
 //
 // 所有输出都是由 state 直接译码的（Moore）。mux_sel 是电平，不是 pulse。
 // start_draw / start_shot / pos_load 所在的 state 只停留 1 个 cycle，所以它们是 1 个 cycle 的 pulse。
@@ -18,6 +18,7 @@ module game_ctrl #(
     input clk, resetn,
     input start_game,               // 开始画面上按 Enter 或 KEY3（1-cycle pulse）
     input title_done,               // from title_screen
+    input label_done,               // from turn_label
     input fire,                     // from coef_entry
     input draw_done,                // from scene_drawer
     input shot_done,                // from curve_walker (done)
@@ -32,6 +33,8 @@ module game_ctrl #(
     output game_over,
     output title_sel,               // 1 = VGA 接 title_screen（开始画面期间）
     output start_title,             // title_screen 的 start pulse
+    output label_sel,               // 1 = VGA 接 turn_label（画回合标签期间）
+    output start_label,             // turn_label 的 start pulse
     output reg prompt_on            // 这一遍开始画面画不画 PRESS ENTER 按钮
 );
     `include "params.vh"
@@ -40,7 +43,8 @@ module game_ctrl #(
                S_INPUT     = 4'd3, S_SHOOT     = 4'd4, S_WAIT_SHOT = 4'd5,
                S_SHOW      = 4'd6, S_OVER_DRAW = 4'd7, S_WAIT_OVER = 4'd8,
                S_OVER      = 4'd9,
-               S_TITLE_DRAW = 4'd10, S_TITLE_WAIT = 4'd11, S_TITLE = 4'd12;
+               S_TITLE_DRAW = 4'd10, S_TITLE_WAIT = 4'd11, S_TITLE = 4'd12,
+               S_LABEL     = 4'd13, S_WAIT_LABEL = 4'd14;
 
     localparam COUNT_MAX = (SHOW_N > BLINK_N) ? SHOW_N : BLINK_N;
 
@@ -61,6 +65,8 @@ module game_ctrl #(
     assign game_over   = (state == S_OVER);
     assign title_sel   = (state == S_TITLE_DRAW) || (state == S_TITLE_WAIT) || (state == S_TITLE);
     assign start_title = (state == S_TITLE_DRAW);
+    assign label_sel   = (state == S_LABEL) || (state == S_WAIT_LABEL);
+    assign start_label = (state == S_LABEL);
     // 游戏结束时 player 没有交换，所以 player 就是获胜者
     assign mode = (state == S_OVER_DRAW) ? (player ? MODE_P2_WIN : MODE_P1_WIN)
                                          : MODE_SCENE;
@@ -106,7 +112,12 @@ module game_ctrl #(
 
             S_DRAW:      state <= S_WAIT_DRAW;
 
-            S_WAIT_DRAW: if (draw_done) state <= S_INPUT;
+            S_WAIT_DRAW: if (draw_done) state <= S_LABEL;
+
+            // 回合标签：player 已经是这一回合的射击者
+            S_LABEL:      state <= S_WAIT_LABEL;
+
+            S_WAIT_LABEL: if (label_done) state <= S_INPUT;
 
             S_INPUT:     if (fire) state <= S_SHOOT;
 
@@ -128,7 +139,7 @@ module game_ctrl #(
                         state <= S_OVER_DRAW;              // player 不交换 = 获胜者
                     else begin
                         player <= ~player;
-                        state  <= last_hit ? S_NEW_ROUND : S_INPUT;
+                        state  <= last_hit ? S_NEW_ROUND : S_LABEL;
                     end
                 end else
                     count <= count + 1'b1;

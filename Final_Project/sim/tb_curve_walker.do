@@ -10,7 +10,7 @@ vlib sim/work
 vmap work sim/work
 
 # 2. 编译（+incdir+src 让 `include "params.vh" 能找到）
-vlog +incdir+src src/rate_div.v src/obstacle_map.v src/func_eval_poly.v src/curve_walker.v tb/tb_curve_walker.v
+vlog +incdir+src src/rate_div.v src/obstacle_map.v src/func_eval_poly.v src/curve_walker.v src/sprite_mask.v tb/tb_curve_walker.v
 
 # 3. 开始仿真（+acc 保留内部信号，$finish 时停住而不是关掉 ModelSim）
 vsim -voptargs=+acc -onfinish stop work.tb_curve_walker

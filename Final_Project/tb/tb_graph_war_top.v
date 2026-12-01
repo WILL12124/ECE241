@@ -5,10 +5,11 @@
 // 开始画面闪烁用 BLINK=400,000（比画一遍的 307,200 长）。
 //
 //   Test 0  reset -> 开始画面：画满 307,200 个 pixel，按钮亮；下一遍按钮灭；P1/P2 位置不变
-//   Test 1  按 Enter -> 画出整个场景：307,200 次写入；第一局已经是随机地图；P1/P2 sprite 和 sprite ROM 逐 pixel 一致；圆心、背景颜色正确；LEDR9 = 轮到 P1
+//   Test 1  按 Enter -> 画出整个场景（307,200 次写入）+ 左上角回合标签（88x22）；第一局已经是随机地图；
+//           P1/P2 sprite 和 sprite ROM 逐 pixel 一致；圆心、背景颜色正确；标签是黄色的 PIKACHU；LEDR9 = 轮到 P1
 //   Test 2  P1 用键盘输入 2、5 -> HEX1/HEX0 显示 2 5
-//   Test 3  P1 按 Enter -> 画出 P1 颜色的曲线；未命中 -> 不重画，轮到 P2（LEDR8）
-//   Test 4  P2 用 debug mode（SW9 + KEY1/KEY3）发射 -> 画出 P2 颜色的曲线，回到 P1
+//   Test 3  P1 按 Enter -> 画出 P1（黄色）的曲线；未命中 -> 不重画场景，只重画标签（紫色的 GENGAR），轮到 P2（LEDR8）
+//   Test 4  P2 用 debug mode（SW9 + KEY1/KEY3）发射 -> 画出 P2（紫色）的曲线，回到 P1，标签变回 PIKACHU
 //   Test 5  P1 只用键盘：Backspace 清零、- 变号、Tab 切到 b，输入 a=-30、b=64，Enter 发射
 //   Test 6  再 reset 一次，用 KEY3 离开开始画面
 //   全程：VGA 没有越界的写入
@@ -103,6 +104,23 @@ module tb_graph_war_top;
         end
     endtask
 
+    // 左上角回合标签：框里只有背景色和这个玩家的颜色（曲线不会画进来），字的 pixel 数正确
+    localparam LABEL_INK = 428;             // "PIKACHU" 和 "GENGAR" 正好都是 107 个字体 pixel x 4
+    task check_label(input who, input [511:0] msg);
+        integer x, y, ink, other;
+        reg [8:0] want;
+        begin
+            want = who ? C_CURVE2 : C_CURVE1;
+            ink = 0; other = 0;
+            for (y = LBL_Y0; y < LBL_Y0 + LBL_H; y = y + 1)
+                for (x = LBL_X0; x < LBL_X0 + LBL_W; x = x + 1)
+                    if (dut.vga.pixel(x, y) == want) ink = ink + 1;
+                    else if (dut.vga.pixel(x, y) != C_BG) other = other + 1;
+            check(ink == LABEL_INK && other == 0, msg);
+            if (ink != LABEL_INK || other != 0) $display("      label: %0d ink pixels, %0d other pixels", ink, other);
+        end
+    endtask
+
     // 数画面上某个颜色的 pixel
     function integer count_colour(input [8:0] col);
         integer x, y, n;
@@ -144,7 +162,9 @@ module tb_graph_war_top;
         wait (dut.input_en);
         repeat (5) @(negedge clk);
         p1y_now = dut.p1y; p2y_now = dut.p2y;
-        check(dut.vga.writes - writes_before == NUM_PIXELS, "scene draw should write exactly 307200 pixels");
+        check(dut.vga.writes - writes_before == NUM_PIXELS + LBL_W * LBL_H,
+              "scene + label should write exactly 307200 + 88*22 pixels");
+        check_label(0, "label should say PIKACHU in yellow");
         check(dut.input_en == 1 && dut.mux_sel == 1, "the Enter that starts the game should not also fire");
         check_sprite(P1X, p1y_now, 0,  "P1 sprite does not match the sprite ROM");
         check_sprite(P2X, p2y_now, 33, "P2 sprite does not match the sprite ROM");
@@ -174,7 +194,8 @@ module tb_graph_war_top;
         $display("      P1 result=%b, %0d curve pixels", dut.result, n1);
         check(n1 > 0, "no P1 curve pixels on screen");
         if (dut.result != RES_HIT) begin
-            check(dut.vga.writes - writes_before == n1, "miss should not redraw the scene");
+            check(dut.vga.writes - writes_before == n1 + LBL_W * LBL_H, "miss should only draw the curve and the label");
+            check_label(1, "label should say GENGAR in purple after P1 misses");
             check(LEDR[8] == 1 && LEDR[9] == 0, "LEDR8 should show P2's turn");
         end
 
@@ -189,6 +210,7 @@ module tb_graph_war_top;
         $display("      P2 result=%b, %0d curve pixels", dut.result, n2);
         check(n2 > 0, "no P2 curve pixels on screen");
         check(dut.player == 0, "should be P1's turn again");
+        check_label(0, "label should say PIKACHU again");
 
         // ---------- Test 5 ----------
         $display("Test 5: P1 edits a and b with Backspace, minus and Tab");

@@ -6,13 +6,18 @@
 //   圆 0 (250,240) r=50 正好挡在 y=240 上，最左边的 pixel 是 x=200
 //   圆 1 (400,400) r=40、圆 2 (480,150) r=30 不挡 Test 2~4 的路线
 // 4 个关键情况：
-//   Test 1  P1 在 (32,240) 水平射击   -> 撞圆 0，结果 WALL，最后一个点 (199,240)，共 159 个点
-//   Test 2  P2 在 (607,40) 向左射 P1  -> 结果 HIT，最后一个点 x=41（dir=1 + 命中）
+//   Test 1  P1 在 (32,240) 水平射击   -> 撞圆 0，结果 WALL，最后一个点 (199,240)，共 151 个点（x=49..199）
+//   Test 2  P2 在 (607,40) 向左射 P1  -> 结果 HIT：Pikachu 第 16 行最右边的不透明 pixel 是第 32 列（x=48），
+//                                        最后一个点 x=49（dir=1 + 命中）
 //   Test 3  b=64 直线（斜率 0.5）     -> 每个点都在 y = 120 - (x-32)/2 上（检查没有错开一列）
 //   Test 4  b=999 很陡                -> 从顶边出界，点必须连续（检查补线）
 //   Test 5  P1 在 (32,200) 水平射击   -> 打在圆 0 的弧上：dy=40，dx^2 <= 50*51-40^2 -> dx <= 30，
-//                                        第一个碰到的 pixel x=220，最后一个点 (219,200)，共 179 个点
-// 每一发都检查：射击者自己的列里不画点；done 只高 1 个 cycle
+//                                        第一个碰到的 pixel x=220，最后一个点 (219,200)，共 171 个点
+//   Test 6  P2 向左射，正好擦过 Pikachu 第 0 行（只有第 3、4 列不透明）-> HIT 在 x=20，最后一个点 x=21
+//           （整个 33x33 框算命中的话会在 x=48 停下）
+//   Test 7  P1 向右射，正好擦过 Gengar 第 32 行（只有第 21、22 列不透明）-> HIT 在 x=612，最后一个点 x=611
+// 命中 = 目标 33x33 框（中心 ± PR）里不透明的 pixel（sprite_mask，由 player_sprites.mif 生成）
+// 每一发都检查：射击者自己的 33x33 框里不画点；done 只高 1 个 cycle
 //
 // ModelSim：在 Final_Project/ 下  do sim/tb_curve_walker.do
 `timescale 1ns/1ps
@@ -77,7 +82,7 @@ module tb_curve_walker;
 
     always @(posedge clk) begin
         if (plot) begin
-            check(absdiff(px, x0) > PR, "plotted inside shooter's own columns");
+            check(absdiff(px, x0) > PR || absdiff(py, y0) > PR, "plotted inside shooter's own sprite box");
             if (line_chk)
                 check(py == 120 - ((px - 32) >> 1), "point not on y = 120 - (x-32)/2 (off by a column?)");
             if (cont_chk && n > 0)
@@ -127,13 +132,13 @@ module tb_curve_walker;
         shot(0, 0, 0, P1X, 240, P2X, 240);
         expect_res(RES_WALL, "Test 1");
         check(lx == 199 && ly == 240, "Test 1: last point should be (199,240)");
-        check(n == 159, "Test 1: should plot 159 points (x=41..199)");
+        check(n == 151, "Test 1: should plot 151 points (x=49..199)");
 
         // ---------- Test 2: P2 向左命中 P1 ----------
         $display("Test 2: P2 shoots left and hits P1");
         shot(0, 0, 1, P2X, 40, P1X, 40);
         expect_res(RES_HIT, "Test 2");
-        check(lx == P1X + PR + 1, "Test 2: last point should be x=41");
+        check(lx == 49, "Test 2: last point should be x=49");
 
         // ---------- Test 3: 斜率 0.5，检查时序 ----------
         $display("Test 3: b=64 line, every point on y = 120 - (x-32)/2");
@@ -157,7 +162,19 @@ module tb_curve_walker;
         shot(0, 0, 0, P1X, 200, P2X, 240);
         expect_res(RES_WALL, "Test 5");
         check(lx == 219 && ly == 200, "Test 5: last point should be (219,200)");
-        check(n == 179, "Test 5: should plot 179 points (x=41..219)");
+        check(n == 171, "Test 5: should plot 171 points (x=49..219)");
+
+        // ---------- Test 6: 擦过 Pikachu 头顶（透明的地方不算命中）----------
+        $display("Test 6: P2 grazes the top row of Pikachu");
+        shot(0, 0, 1, P2X, 60, P1X, 76);
+        expect_res(RES_HIT, "Test 6");
+        check(lx == 21 && ly == 60, "Test 6: last point should be (21,60): only columns 3-4 of row 0 are opaque");
+
+        // ---------- Test 7: 擦过 Gengar 底部 ----------
+        $display("Test 7: P1 grazes the bottom row of Gengar");
+        shot(0, 0, 0, P1X, 100, P2X, 84);
+        expect_res(RES_HIT, "Test 7");
+        check(lx == 611 && ly == 100, "Test 7: last point should be (611,100): only columns 21-22 of row 32 are opaque");
 
         if (errors == 0) $display("PASS: all tests passed");
         else             $display("FAILED: %0d error(s)", errors);

@@ -41,11 +41,21 @@ module curve_walker (
     wire wall;
     obstacle_map om (.x(sx[9:0]), .y(fy[8:0]), .obs(obs), .wall(wall)); // collision of a wall
 
-    wire signed [10:0] dxt = sx - stx, dyt = fy - sty, dxo = sx - sx0; //the relative coordinate to target
-    
-    wire hit  = (dxt >= -PR) && (dxt <= PR) && (dyt >= -PR) && (dyt <= PR); //if hit the other player
+    wire signed [10:0] dxt = sx - stx, dyt = fy - sty;  // 相对目标中心
+    wire signed [10:0] dxo = sx - sx0, dyo = fy - sy0;  // 相对射击者中心
 
-    wire own  = (dxo >= -PR) && (dxo <= PR); //if in shooter's column (don't draw)
+    // 命中：在目标的 33x33 sprite 框里（中心 ± PR），而且那个 pixel 是不透明的（sprite_mask）。
+    // 目标是对手：dir = 0（P1 射）-> 目标 P2 = Gengar，dir = 1 -> 目标 P1 = Pikachu
+    wire in_tbox = (dxt >= -PR) && (dxt <= PR) && (dyt >= -PR) && (dyt <= PR);
+    wire signed [10:0] tc = dxt + PR, tr = dyt + PR;    // sprite 里的列 / 行：0..32（只在 in_tbox 时有意义）
+    wire [5:0]  t_col = tc[5:0];
+    wire [5:0]  t_row = tr[5:0];
+    wire [32:0] t_bits;
+    sprite_mask target_mask (.player(~dir), .row(t_row), .bits(t_bits));
+    wire hit  = in_tbox && t_bits[t_col];
+
+    // 射击者自己的 33x33 框里不画（曲线从 sprite 外面开始出现）
+    wire own  = (dxo >= -PR) && (dxo <= PR) && (dyo >= -PR) && (dyo <= PR);
     wire last = (fy == ny); //is the line between evaluated dots finished connecting
 
     //combinational output

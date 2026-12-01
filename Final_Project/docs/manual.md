@@ -36,7 +36,7 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 
 的图像。曲线从你的位置出发，每次向对手方向前进一列（`t` = 已经前进的列数）。这一发：
 
-- **命中（hit）**：曲线碰到对手的 17×17 方块 → 射击者得 1 分，进入新的一局：双方的高度和障碍物都重新随机；
+- **命中（hit）**：曲线碰到对手角色（33×33 的 sprite）身上真正画出来的 pixel → 射击者得 1 分，进入新的一局：双方的高度和障碍物都重新随机；
 - **未命中（miss）**：曲线撞到障碍物，或者离开屏幕。
 
 每发之后暂停 1 秒，然后轮到另一名玩家。**未命中的曲线会一直留在屏幕上**，方便双方参考上一发调整系数；直到有人命中、进入新的一局，屏幕才重画清空。**先命中 3 次的玩家获胜。**
@@ -58,7 +58,7 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 ### 玩家能看到什么
 
 - **开始画面**：reset 后显示 “GRAPH WAR” 标题、两个玩家和一条虚线弹道，下方的 PRESS ENTER 按钮每 0.5 秒亮 / 灭一次。按 `Enter`（或 `KEY3`）开始第一局。版面见 `docs/title_screen.png`。
-- **VGA**（“夜空”配色）：深夜蓝背景；P1 = 天蓝色方块（左侧），P2 = 珊瑚色方块（右侧）；石板灰圆形障碍物；P1 的曲线为浅青色，P2 的为杏黄色。游戏结束时，整个屏幕填满获胜者的颜色。
+- **VGA**（“夜空”配色）：深夜蓝背景；P1 = Pikachu（左侧），P2 = Gengar（右侧）；石板灰圆形障碍物；P1 的曲线为黄色，P2 的为紫色。左上角显示现在轮到谁发射（黄色的 PIKACHU 或紫色的 GENGAR）。游戏结束时，整个屏幕填满获胜者的颜色。
 - **HEX5 / HEX4**：P1 比分 / P2 比分。
 - **HEX3..HEX0**：当前玩家选中的系数，显示正负号和 3 位十进制数字（例如 `- 1 2 5`）。
 - **LEDR**：轮到谁、选中了哪个系数、命中闪烁（§6.9）。
@@ -80,7 +80,7 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 | D9 | 陡峭曲线的断点 | Walker 在相邻两点之间纵向补线（`FILL`），并对每个补出来的 pixel 做碰撞检测。**优先级低于计分和双人循环** | 圆形障碍物的上下边缘很薄，不补线时每列只查一个点，陡的曲线可能从边缘穿过去；`FILL` 对每个经过的 pixel 都做检查，判定准确，曲线也连续。M1 只画点（当时是矩形障碍物，不补线也穿不过去） |
 | D10 | 备用输入 | Debug mode：系数来自 `SW[7:0]`，用 `KEY3` 发射 | M1 在接好键盘之前就能运行；演示当天键盘出问题也能救场 |
 | D11 | 未命中的曲线 | **留在屏幕上**，直到下一次命中才重画清屏 | 玩家能看到上一发的轨迹来微调系数；未命中后不用重画，FSM 少一条路径。碰撞只看 `obstacle_map`，不读显存，所以旧曲线不影响判定 |
-| D12 | 射击者自己的方块 | 曲线经过 `|sx − x0| ≤ PR` 的列时只做检查、不画 | 否则曲线前 8 列会画在自己的方块上；因为 D11，这些像素会一直留着 |
+| D12 | 射击者自己的 sprite | 曲线在射击者的 33×33 框里（`|sx − x0| ≤ PR` 且 `|fy − y0| ≤ PR`）时只做检查、不画 | 否则曲线会画在自己的角色上；因为 D11，这些像素会一直留着 |
 
 ---
 
@@ -106,9 +106,11 @@ flowchart LR
     OM -.->|wall| SD
     GC -->|start_title, prompt_on| TS["title_screen<br/>ink ROM"]
     TS -->|x, y, colour, plot| MX
+    GC -->|start_label, player| TL["turn_label"]
+    TL -->|x, y, colour, plot| MX
     SD -->|x, y, colour, plot| MX["pixel_mux<br/>(Tony)"]
     CW -->|x, y, plot| MX
-    GC -->|mux_sel, title_sel, player| MX
+    GC -->|mux_sel, title_sel, label_sel, player| MX
     MX --> VGA["vga_adapter<br/>(course IP)"] --> MON["VGA monitor"]
     GC -->|scores, player, flags| ST["status_display<br/>(Tony)"]
     CE -->|selected coef, field| ST
@@ -117,9 +119,9 @@ flowchart LR
 
 **开始画面：** reset 后 `game_ctrl` 先让 `title_screen` 画开始画面，每 0.5 秒重画一遍让 PRESS ENTER 闪烁；收到 Enter（或 `KEY3`）后进入第一局。
 
-**一个回合的数据流：** （只在新一局开始时）`position_gen` 和 `obstacle_gen` 换一组新的位置和障碍物，`game_ctrl` 让 `scene_drawer` 重画场景，同时清掉所有旧曲线 → 启用 `coef_entry` → 收到 `fire` 后启动 `curve_walker` → walker 每个 `tick` 让 `func_eval_poly` 前进一步，换算成屏幕 y，补线并逐 pixel 做碰撞检测，再经 `pixel_mux` 送到 VGA → 回报 `done` + `result` → `game_ctrl` 更新比分并交换回合。未命中时不重画，直接进入下一名玩家的输入。
+**一个回合的数据流：** （只在新一局开始时）`position_gen` 和 `obstacle_gen` 换一组新的位置和障碍物，`game_ctrl` 让 `scene_drawer` 重画场景，同时清掉所有旧曲线 → `turn_label` 在左上角写上射击者的名字 → 启用 `coef_entry` → 收到 `fire` 后启动 `curve_walker` → walker 每个 `tick` 让 `func_eval_poly` 前进一步，换算成屏幕 y，补线并逐 pixel 做碰撞检测，再经 `pixel_mux` 送到 VGA → 回报 `done` + `result` → `game_ctrl` 更新比分并交换回合。未命中时不重画场景，只重画左上角的名字，然后进入下一名玩家的输入。
 
-**任何时刻只有一个模块在写 VGA。** `mux_sel` 和 `title_sel` 由 `game_ctrl` 控制，scene drawer 和 walker 不会同时运行；开始画面期间 `title_sel = 1`，VGA 只接 `title_screen`。
+**任何时刻只有一个模块在写 VGA。** `mux_sel` 和 `title_sel` 由 `game_ctrl` 控制，scene drawer 和 walker 不会同时运行；开始画面期间 `title_sel = 1`，VGA 只接 `title_screen`；画回合标签期间 `label_sel = 1`，VGA 只接 `turn_label`。
 
 ---
 
@@ -145,11 +147,11 @@ flowchart LR
 | 名称 | 值 | 用途 |
 |---|---|---|
 | `C_BG` | `9'b000_001_001` | 背景（深夜蓝，#0B132B） |
-| `C_P1` | `9'b010_101_101` | P1 方块（青绿，#5BC0BE） |
-| `C_P2` | `9'b111_010_010` | P2 方块（橙红，#FF5B42） |
+| `C_P1` | `9'b010_101_101` | P1 获胜画面、开始画面上的 P1（青绿，#5BC0BE） |
+| `C_P2` | `9'b111_010_010` | P2 获胜画面、开始画面上的 P2（橙红，#FF5B42） |
 | `C_OBS` | `9'b010_010_011` | 障碍物（石板灰） |
-| `C_CURVE1` | `9'b100_111_111` | P1 曲线（浅青） |
-| `C_CURVE2` | `9'b111_110_011` | P2 曲线（杏黄） |
+| `C_CURVE1` | `9'b111_111_000` | P1 曲线和回合标签（Pikachu 黄） |
+| `C_CURVE2` | `9'b101_011_111` | P2 曲线和回合标签（Gengar 紫） |
 | `C_CREAM` | `9'b111_111_110` | 开始画面的天空和按钮（奶白） |
 
 把这些颜色和下面的几何常量放进共用的 `params.vh`，所有文件都 `` `include `` 它。同一个常量绝不在两处硬编码。
@@ -157,8 +159,9 @@ flowchart LR
 ### 4.4 几何参数
 | 常量 | 值 |
 |---|---|
-| `P1X` / `P2X` | 32 / 607（方块中心） |
-| 玩家方块 | 17×17，中心 ± 8（`PR = 8`） |
+| `P1X` / `P2X` | 32 / 607（sprite 中心） |
+| 玩家 sprite | 33×33，中心 ± 16（`PR = 16`）；命中只算不透明的 pixel（`sprite_mask`） |
+| 回合标签 | x 4…91、y 4…25（`LBL_X0`、`LBL_Y0`、`LBL_W = 88`、`LBL_H = 22`） |
 | 玩家 y 范围 | 100…355（`100 + lfsr[7:0]`） |
 | 命中判定 | `|px − tx| ≤ 8 && |py − ty| ≤ 8` |
 
@@ -216,7 +219,7 @@ Reset 后的第一局用固定地图 `OBS_DEFAULT`：(240, 320) r = 50、(390, 1
 整数部分：`y_int = Y[41:26]`。它等于 `Y >>> 26`（arithmetic shift，向下取整）截成 16 bit，但直接取位段不依赖 signed 声明，不容易写错。屏幕行：`ny = y0 − y_int`（signed 运算，见 §4.1）。
 
 ### 5.3 为什么这样缩放
-- 在远端（`t ≈ 575`），`a` 每改 1，终点移动约 2.5 px；`b` 每改 1，终点移动约 4.5 px。目标方块是 17 px，所以瞄准足够精细，又不会太繁琐。
+- 在远端（`t ≈ 575`），`a` 每改 1，终点移动约 2.5 px；`b` 每改 1，终点移动约 4.5 px。目标 sprite 宽 33 px（身体部分大约 20–30 px），所以瞄准足够精细，又不会太繁琐。
 - `Y` 不会溢出：一旦 `|y_int| > 480`，walker 就停止，所以 `|Y| < 2³⁵`，远在 42 bit 以内。
 - 用于调试和调平衡的命中示例见附录 B。
 
@@ -261,7 +264,9 @@ Reset 后的第一局用固定地图 `OBS_DEFAULT`：(240, 320) r = 50、(390, 1
 
 内部寄存器：`sx`（11-bit signed 列号）、`cy`（上一次画到的行，11-bit signed）、`fy`（正在补的行，11-bit signed）、`step`（±1）。
 内部 wire：`ny = $signed({3'b0, y0}) − y_int`（这一列的目标行，11-bit signed）。**`ny` 必须是 wire**：`CALC` 当拍就要用它算 `fy`；`y_int` 在下一次 `eval_step` 之前保持不变，所以 `FILL` 期间 `ny` 也稳定。
-碰撞比较（`|fy − ty| ≤ PR`、`|sx − tx| ≤ PR`、`|sx − x0| ≤ PR`）全部用 signed 11-bit 计算。内部自己例化一个 `obstacle_map`，把 `obs` 接过去。
+碰撞比较全部用 signed 11-bit 计算。内部自己例化一个 `obstacle_map`，把 `obs` 接过去。
+**命中**：`(sx, fy)` 在目标的 33×33 框里（`|sx − tx| ≤ PR` 且 `|fy − ty| ≤ PR`），**并且** 这个 pixel 在 sprite 里是不透明的。不透明与否查 `sprite_mask`（`player = ~dir`，即对手；`row = fy − ty + PR`，`col = sx − tx + PR`）。`sprite_mask` 由 `tools/build_sprite_mask.py` 从 `player_sprites.mif` 生成（透明色 `9'h1C7` → 0），是 2 × 33 行 × 33 bit 的组合逻辑 ROM（LUT），所以和以前的方框判定一样在同一拍得出结果。换了 sprite 要重新运行这个脚本。
+**自己的 sprite**：`|sx − x0| ≤ PR` 且 `|fy − y0| ≤ PR` 时不画（D12）。
 
 | State | 动作 | 下一状态 |
 |---|---|---|
@@ -269,7 +274,7 @@ Reset 后的第一局用固定地图 `OBS_DEFAULT`：(240, 320) r = 50、(390, 1
 | `INIT` | `eval_init=1`；`sx←x0`；`cy←y0` | `WAIT_TICK` |
 | `WAIT_TICK` | 收到 `tick` 时：`eval_step=1`；`sx←sx±1` | `CALC` |
 | `CALC` | `ny = y0 − y_int`；若 `sx` 不在 0…639 → result=出界；否则 `fy ← (ny==cy) ? cy : cy+step`（`step = sign(ny−cy)`） | `DONE` 或 `FILL` |
-| `FILL` | **按以下顺序**检查 pixel `(sx, fy)`：出界 → `DONE`；撞墙 → `DONE`；命中 → `DONE`；否则若 `|sx − x0| > PR`（不在自己的方块里）则 `plot=1`。若 `fy==ny`：`cy←ny` → `WAIT_TICK`；否则 `fy←fy+step`（停留在 `FILL`） | |
+| `FILL` | **按以下顺序**检查 pixel `(sx, fy)`：出界 → `DONE`；撞墙 → `DONE`；命中 → `DONE`；否则若不在自己的 33×33 框里则 `plot=1`。若 `fy==ny`：`cy←ny` → `WAIT_TICK`；否则 `fy←fy+step`（停留在 `FILL`） | |
 | `DONE` | `done=1` | `IDLE` |
 
 说明：
@@ -362,7 +367,7 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 | `done` | out | 1 | 画完最后一个 pixel 后的 pulse |
 
 **在 `start` 时锁存 `mode`**（以及 `p1y`、`p2y`），整个扫屏过程都用锁存的值。`game_ctrl` 给出的 `mode` 只保证在 `start` 那一拍有效。
-颜色优先级（由当前 `x, y` 组合逻辑得出）：P1 方块 → P2 方块 → 障碍物 → 背景。
+颜色优先级：P1 / P2 sprite 不透明的 pixel（`player_sprite` ROM，同步读，所以 `x, y, plot` 晚一拍输出）→ 障碍物 → 背景。sprite 是中心 ± `PR` 的 33×33 框。
 计数方式：`x` 从 0 数到 639，回绕时 `y+1`；画完 `(639, 479)` 后结束。
 
 ### 6.9 `status_display` [Tony] — comb. + 少量寄存器
@@ -378,7 +383,7 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 | 游戏结束 | `HEX3..0` 显示 `P  1` / `P  2`；所有 `LEDR` 以 2 Hz 闪烁 |
 
 ### 6.10 `pixel_mux` [Tony] — comb.
-`mux_sel = 0` → 输出 `scene_drawer` 的信号（`title_sel = 1` 时换成 `title_screen` 的信号）。`mux_sel = 1` → 输出 walker 的 `px, py, plot`，颜色为 `player ? C_CURVE2 : C_CURVE1`。开始画面期间 `mux_sel` 一定是 0。
+`mux_sel = 0` → 输出 `scene_drawer` 的信号（`title_sel = 1` 时换成 `title_screen` 的信号，`label_sel = 1` 时换成 `turn_label` 的信号）。`mux_sel = 1` → 输出 walker 的 `px, py, plot`，颜色为 `player ? C_CURVE2 : C_CURVE1`；walker 的点落在回合标签的框里时不写（`plot = 0`，只是不显示，碰撞判定不受影响）。开始画面和画标签期间 `mux_sel` 一定是 0。
 
 ### 6.11 `game_ctrl` [Will]
 | State | `mux_sel` | 输出 / 动作 | 下一状态 |
@@ -388,11 +393,13 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 | `S_TITLE` | 0 | `title_sel=1`；`count++` | `start_game` → `S_NEW_ROUND`；`count = BLINK_N − 1` → 翻转 `prompt_on`，`S_TITLE_DRAW` |
 | `S_NEW_ROUND` | 0 | `pos_load=1`（`position_gen` 换位置，`obstacle_gen` 换地图） | `S_DRAW` |
 | `S_DRAW` | 0 | `start_draw=1`，`mode=MODE_SCENE` | `S_WAIT_DRAW` |
-| `S_WAIT_DRAW` | 0 | | `draw_done` → `S_INPUT` |
+| `S_WAIT_DRAW` | 0 | | `draw_done` → `S_LABEL` |
+| `S_LABEL` | 0 | `label_sel=1`，`start_label=1` | `S_WAIT_LABEL` |
+| `S_WAIT_LABEL` | 0 | `label_sel=1` | `label_done` → `S_INPUT` |
 | `S_INPUT` | 1 | `input_en=1` | `fire` → `S_SHOOT` |
 | `S_SHOOT` | 1 | `start_shot=1` | `S_WAIT_SHOT` |
 | `S_WAIT_SHOT` | 1 | 收到 `shot_done` 时：锁存 `last_hit = (result==RES_HIT)`；命中则 `score[player]++` | `S_SHOW` |
-| `S_SHOW` | 1 | 等待 1 秒（`SHOW_CYCLES`） | 命中且比分 = 3 → `S_OVER_DRAW`；命中 → 交换玩家，`S_NEW_ROUND`（重画，清掉所有曲线）；**未命中 → 交换玩家，`S_INPUT`（不重画，曲线留在屏幕上）** |
+| `S_SHOW` | 1 | 等待 1 秒（`SHOW_CYCLES`） | 命中且比分 = 3 → `S_OVER_DRAW`；命中 → 交换玩家，`S_NEW_ROUND`（重画，清掉所有曲线）；**未命中 → 交换玩家，`S_LABEL`（只重画左上角的名字，不重画场景，曲线留在屏幕上）** |
 | `S_OVER_DRAW` | 0 | `start_draw=1`，`mode = winner ? MODE_P2_WIN : MODE_P1_WIN` | `S_WAIT_OVER` |
 | `S_WAIT_OVER` | 0 | | `draw_done` → `S_OVER` |
 | `S_OVER` | 0 | `game_over=1` | 保持，直到 reset |
@@ -400,8 +407,9 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 **`mux_sel` 是电平信号，由 state 直接译码**（上表第二列），不是只在某一拍拉高的 pulse。walker 在 `S_SHOOT`、`S_WAIT_SHOT` 期间一直在画点，`scene_drawer` 在 `S_DRAW`/`S_WAIT_DRAW`、`S_OVER_DRAW`/`S_WAIT_OVER` 期间一直在扫屏，这些 state 里 `mux_sel` 都必须保持对应的值。`mode` 只需要在 `start_draw` 那一拍有效，由 `scene_drawer` 锁存（§6.8）。
 
 Reset → `S_TITLE_DRAW`，`player = P1`，比分清零，`prompt_on = 1`。
-输入：`start_game` = 键盘 Enter 的 `key_ev` 或 `KEY3` 的 pulse（top level 里产生，开始画面上没有键盘也能开始）；`title_done` 来自 `title_screen`。
-输出：`player`、`score1`、`score2`、`mux_sel`、`title_sel`、`mode`、`input_en`、`start_draw`、`start_shot`、`start_title`、`prompt_on`、`pos_load`、`last_hit`、`game_over`。
+输入：`start_game` = 键盘 Enter 的 `key_ev` 或 `KEY3` 的 pulse（top level 里产生，开始画面上没有键盘也能开始）；`title_done` 来自 `title_screen`；`label_done` 来自 `turn_label`。
+输出：`player`、`score1`、`score2`、`mux_sel`、`title_sel`、`label_sel`、`mode`、`input_en`、`start_draw`、`start_shot`、`start_title`、`start_label`、`prompt_on`、`pos_load`、`last_hit`、`game_over`。
+每次进入 `S_INPUT` 之前一定经过 `S_LABEL`，而且那时 `player` 已经是这一回合的射击者，所以左上角永远显示当前的射击者。
 
 **开始画面的闪烁：** `S_TITLE_DRAW` 到下一次 `S_TITLE_DRAW` 正好 `BLINK_N` 个 cycle（`BLINK_CYCLES` = 25,000,000，0.5 秒，包括重画的 6 ms），每次翻转 `prompt_on` 并整屏重画一遍。`count` 和 `S_SHOW` 共用。重画期间（`S_TITLE_WAIT`）按 Enter 也会直接开始：`scene_drawer` 会重画整个屏幕，`title_screen` 剩下的 pixel 因为 `title_sel = 0` 不会写进 VGA。
 开始游戏的那次 Enter 不会同时发射：那一拍 `input_en = 0`，`coef_entry` 不理它。
@@ -447,6 +455,20 @@ Reset → `S_TITLE_DRAW`，`player = P1`，比分清零，`prompt_on = 1`。
 墨水的颜色由位置决定：地面以上 → `C_BG`；按钮里 → `C_BG`（按钮灭的时候整个按钮区域都是 `C_BG`）；地面上其他地方 → `x < 320` 为 `C_P1`，否则 `C_P2`。
 
 ROM 是同步读（这样 Quartus 才会放进 M10K），所以多一级 pipeline：计数器 `(cx, cy)` 发出地址，下一拍 `x, y, plot` 和 ROM 输出一起有效，`colour` 由组合逻辑算出。改版面时 `title_screen.v` 和 `build_title_screen.py` 里的常量要一起改。
+
+### 6.14 `turn_label` — 左上角的回合标签
+在左上角写现在轮到谁发射：P1 = 黄色（`C_CURVE1`）的 “PIKACHU”，P2 = 紫色（`C_CURVE2`）的 “GENGAR”。
+
+| Port | 方向 | 位宽 | 说明 |
+|---|---|---|---|
+| `start` | in | 1 | 来自 `game_ctrl` 的 pulse（`S_LABEL`） |
+| `player` | in | 1 | 在 `start` 时锁存 |
+| `x`, `y`, `colour`, `plot` | out | 10, 9, 9, 1 | |
+| `done` | out | 1 | 最后一个 pixel 写完之后的那一拍 pulse |
+
+- 每次画整个 88×22 的框（x 4…91、y 4…25，1,936 个 pixel，约 39 µs），框里不是字的地方画 `C_BG`，所以会擦掉上一个名字。框在障碍物区域（x ≥ 100）左边、玩家（y ≥ 84）上面，不会盖住它们；曲线不会画进这个框（§6.10）。
+- 字体 5×7，每个字 6 列（含 1 列间隔），放大 2 倍；两个名字的 bitmap 是写在 `turn_label.v` 里的常量（每行 41 bit），不占 memory。
+- 输出和 `title_screen` 一样晚计数器一拍（寄存器输出）。
 
 ---
 
@@ -496,7 +518,7 @@ ROM 是同步读（这样 Quartus 才会放进 M10K），所以多一级 pipelin
 | Module | Test case（必须通过） |
 |---|---|
 | `func_eval_poly` | `a=b=0` → `y_int` 始终为 0；`b=128, a=0` → `y_int = t`；`a=−100, b=300`，走 300 步 → 每个 `t` 都和 golden model 一致；负系数；运行中途 reset |
-| `curve_walker` | 测试地图里圆 0 = (250, 240) r = 50：从 (32,240) 水平射击 → 画了 159 个 pixel 后在第 200 列 `wall`（第 33–40 列在自己方块内，不画）；从 (32,200) 水平射击 → 打在圆弧上，第 220 列 `wall`，179 个 pixel；陡峭射击 → 从顶部 `off-screen`；已知命中的系数组合（附录 B）→ `hit`，pixel 数与表中对应的 fill / nofill 列一致；`dir=1` 的镜像情况；`eval_step` 和 `y_int` 的时序：`CALC` 读到的是这一步的新值；补线时：相邻两个画出的 pixel 之间纵向间隔不超过 1 px |
+| `curve_walker` | 测试地图里圆 0 = (250, 240) r = 50：从 (32,240) 水平射击 → 画了 151 个 pixel 后在第 200 列 `wall`（第 33–48 列在自己的 sprite 框里，不画）；从 (32,200) 水平射击 → 打在圆弧上，第 220 列 `wall`，171 个 pixel；擦过 Pikachu 第 0 行（只有第 3、4 列不透明）→ 在 x = 20 `hit`；擦过 Gengar 第 32 行 → 在 x = 612 `hit`（证明透明的地方不算命中）；陡峭射击 → 从顶部 `off-screen`；已知命中的系数组合（附录 B）→ `hit`，pixel 数与表中对应的 fill / nofill 列一致；`dir=1` 的镜像情况；`eval_step` 和 `y_int` 的时序：`CALC` 读到的是这一步的新值；补线时：相邻两个画出的 pixel 之间纵向间隔不超过 1 px |
 | `m1_ctrl` | `KEY1`/`KEY2` 正确载入 `4·SW`；`KEY3` → 先 `start_draw`，`draw_done` 之后才 `start_shot`；`mux_sel` 在重画期间为 0、射击期间为 1 |
 | `obstacle_map` | 每个圆的圆心和上下左右最边上的 pixel → 1，再往外一个 pixel → 0；全屏逐点和公式比较；pixel 总数 = 三个圆的面积之和（不重叠）；被屏幕上下边切掉的圆 |
 | `obstacle_gen` | reset 后是 `OBS_DEFAULT`；连续 2000 局的随机地图都满足 §4.5 的所有规则；`obs` 只在 `pos_load` 之后改变；半径用到 30 和 60，圆心覆盖整个 x、y 范围；相邻两局的地图不同；再次 reset 后，同样的时间点得到同样的地图 |
@@ -504,8 +526,9 @@ ROM 是同步读（这样 Quartus 才会放进 M10K），所以多一级 pipelin
 | `ps2_decoder` | `1C` → 一个事件；`1C 1C 1C` → 只有一个事件；`F0 1C` → 没有事件，之后 `1C` → 一个事件；`E0 75` → `ext=1`；按住 1 再按 2 后先松开 1（`16 1E F0 16`）→ 回到 `NORMAL`，之后 `1E` 的重复仍被过滤 |
 | `coef_entry` | 输入 `1 2 5` → 125；`9 9 9 9` → 保持 999（不会回绕成 783）；`-` 切换符号；Backspace → 0；Tab 切换字段；P1、P2 的值互不影响；`enable=0` 时忽略按键；debug mode 能载入 `SW` |
 | `status_display` | 0、9、10、99、100、999 的 BCD；符号位不亮 / 显示负号 |
+| `turn_label` | 在 `tb_graph_war_top` 里测：第一局画完后框里正好是黄色 PIKACHU（428 个字的 pixel，其余是 `C_BG`）；P1 未命中后变成紫色 GENGAR；P2 之后变回 PIKACHU；曲线没有画进框里；画场景 + 标签正好 307,200 + 1,936 次写入，未命中时只写曲线 + 1,936 |
 | `title_screen` | `plot` 恰好 307,200 次，每个 pixel 写一次，`done` 在最后一次写入后一拍；天空、地面、半圆、方块、按钮的颜色；标题 / 弹道 / 标签 / 按钮文字的墨水都在；`prompt_on = 0` 时按钮区域全是 `C_BG`，其他 pixel 和 `prompt_on = 1` 完全一样；忙的时候 `start` 被忽略 |
-| `game_ctrl` | reset → 开始画面，不 `pos_load`、不画场景；`prompt_on` 每 `BLINK_N` 个 cycle 翻转一次并重画；开始画面上 `fire` 被忽略；重画期间按 `start_game` 也能开始；未命中 → 交换玩家，**不重画**，直接进入 `S_INPUT`；命中 → 比分 +1，`pos_load`，重画；第三次命中 → 以正确的获胜者 mode 进入 `S_OVER_DRAW`，等 `draw_done` 后进入 `S_OVER`；`mux_sel` 在每个 state 都等于 §6.11 表中的值 |
+| `game_ctrl` | reset → 开始画面，不 `pos_load`、不画场景；`prompt_on` 每 `BLINK_N` 个 cycle 翻转一次并重画；开始画面上 `fire` 被忽略；重画期间按 `start_game` 也能开始；每次进入 `S_INPUT` 之前都为当前玩家画了回合标签；未命中 → 交换玩家，**不重画场景**，只画标签；命中 → 比分 +1，`pos_load`，重画；第三次命中 → 以正确的获胜者 mode 进入 `S_OVER_DRAW`，等 `draw_done` 后进入 `S_OVER`；`mux_sel` 在每个 state 都等于 §6.11 表中的值 |
 
 板上 / DESim 检查：VGA 场景和曲线先在 DESim（Windows）上验证；键盘只能在真实的板子上测。
 
@@ -653,3 +676,4 @@ python3 tools/golden.py shoot -a 0 -b 0 --y1 240 --obs 250,240,50/400,400,40/480
 | 0.4 | 2026-11-25 | 分辨率改为 640×480：坐标位宽 x `[9:0]`、y `[8:0]`；所有几何常量 ×2（`PR = 8`）；LFSR 取 8 bit；`RATE_N = 125,000`；evaluator 改为 Q15.26，曲线形状不变；附录 B 重算（D3–D5、D9、D12、§4、§5、§6、§7、§9–§11、附录 B） |
 | 0.5 | 2026-11-25 | 障碍物改为 3 个随机圆形：每局开始时由新 module `obstacle_gen` 生成（半径 30–60，整个圆在 x 100–539，互不重叠且间隔 ≥ 10 px）；`obstacle_map` 改为判断是否在圆内；`scene_drawer`、`curve_walker` 增加 `obs` 输入；附录 B 改用默认地图重算（§1、D6、D7、D9、§3、§4.5、§6.2、§6.3、§6.8、§6.11、§6.12、§9、§11、附录 B） |
 | 0.6 | 2026-12-01 | 新增开始画面：`title_screen`（形状层 + 1-bit 墨水 ROM）、`game_ctrl` 新增 `S_TITLE_DRAW` / `S_TITLE_WAIT` / `S_TITLE`，PRESS ENTER 每 0.5 秒闪烁，Enter 或 `KEY3` 开始；`pixel_mux` 增加 `title_sel`；新增 `C_CREAM`、`BLINK_CYCLES`；第一局的地图和位置因此也是随机的（§1、§3、§4.3、§6.10、§6.11、§6.13、§7、§9、§11） |
+| 0.7 | 2026-12-01 | 玩家换成 33×33 的 sprite（P1 Pikachu、P2 Gengar）后，命中判定改为 sprite 上不透明的 pixel：`PR = 16`，新增 `sprite_mask`（由 `tools/build_sprite_mask.py` 生成）；自己的 33×33 框里不画曲线；P1 曲线改为黄色、P2 改为紫色；新增 `turn_label`（左上角显示当前射击者），`game_ctrl` 新增 `S_LABEL` / `S_WAIT_LABEL`，`pixel_mux` 增加 `label_sel` 并且不让曲线画进标签框（§1、D12、§3、§4.3、§4.4、§5.3、§6.2、§6.8、§6.10、§6.11、§6.14、§9） |

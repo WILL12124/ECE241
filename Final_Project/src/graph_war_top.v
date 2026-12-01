@@ -7,6 +7,7 @@
 //                                        |  pos_load -> position_gen -> p1y,p2y -> scene_drawer, walker
 //                                        |  pos_load -> obstacle_gen -> obs     -> scene_drawer, walker
 //   title_screen --+                         （开始画面：reset 后显示，Enter / KEY3 开始）
+//   turn_label   --+                         （左上角：轮到 PIKACHU / GENGAR）
 //   scene_drawer --+--> pixel_mux --> vga_adapter --> VGA
 //   curve_walker --+
 //   game_ctrl / coef_entry --> status_display --> HEX5..0, LEDR
@@ -74,20 +75,21 @@ module graph_war_top #(
     wire start_game = (key_ev && key_code == KEY_ENTER) || key_p[3];
 
     // ---------------------------------------------------------------- game_ctrl
-    wire fire, draw_done, shot_done, title_done;
+    wire fire, draw_done, shot_done, title_done, label_done;
     wire [1:0] result, score1, score2, mode;
     wire player, last_hit, mux_sel, input_en, start_draw, start_shot, pos_load, show_result, game_over;
-    wire title_sel, start_title, prompt_on;
+    wire title_sel, start_title, prompt_on, label_sel, start_label;
 
     game_ctrl #(.SHOW_N(SHOW), .BLINK_N(BLINK)) ctrl (
         .clk(clk), .resetn(resetn),
-        .start_game(start_game), .title_done(title_done), .fire(fire),
+        .start_game(start_game), .title_done(title_done), .label_done(label_done), .fire(fire),
         .draw_done(draw_done), .shot_done(shot_done), .result(result),
         .player(player), .score1(score1), .score2(score2), .last_hit(last_hit),
         .mux_sel(mux_sel), .mode(mode), .input_en(input_en),
         .start_draw(start_draw), .start_shot(start_shot), .pos_load(pos_load),
         .show_result(show_result), .game_over(game_over),
-        .title_sel(title_sel), .start_title(start_title), .prompt_on(prompt_on)
+        .title_sel(title_sel), .start_title(start_title), .prompt_on(prompt_on),
+        .label_sel(label_sel), .start_label(start_label)
     );
 
     // ---------------------------------------------------------------- 系数输入
@@ -161,6 +163,15 @@ module graph_war_top #(
         .x(ttl_x), .y(ttl_y), .colour(ttl_colour), .plot(ttl_plot), .done(title_done)
     );
 
+    // ---------------------------------------------------------------- 回合标签
+    wire [9:0] lbl_x;
+    wire [8:0] lbl_y, lbl_colour;
+    wire       lbl_plot;
+    turn_label label (
+        .clk(clk), .resetn(resetn), .start(start_label), .player(player),
+        .x(lbl_x), .y(lbl_y), .colour(lbl_colour), .plot(lbl_plot), .done(label_done)
+    );
+
     // ---------------------------------------------------------------- VGA
     wire [9:0] vx;
     wire [8:0] vy, vcolour;
@@ -169,6 +180,8 @@ module graph_war_top #(
         .mux_sel(mux_sel), .player(player),
         .title_sel(title_sel),
         .title_x(ttl_x), .title_y(ttl_y), .title_colour(ttl_colour), .title_plot(ttl_plot),
+        .label_sel(label_sel),
+        .label_x(lbl_x), .label_y(lbl_y), .label_colour(lbl_colour), .label_plot(lbl_plot),
         .scene_x(sx), .scene_y(sy), .scene_colour(scolour), .scene_plot(splot),
         .px(cpx), .py(cpy), .curve_plot(cplot),
         .x(vx), .y(vy), .colour(vcolour), .plot(vplot)

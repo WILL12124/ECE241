@@ -18,10 +18,11 @@ module scene_drawer (
 
     wire wall;
     // Translate each pixel to coordinates relative to its player's top left corner.
-    wire in_p1 = scan_x >= P1X-16 && scan_x <= P1X+16 && scan_y+16 >= p1y_q && scan_y <= p1y_q+16;
-    wire in_p2 = scan_x >= P2X-16 && scan_x <= P2X+16 && scan_y+16 >= p2y_q && scan_y <= p2y_q+16;
-    wire [5:0] sprite_col = in_p2 ? scan_x+16-P2X : scan_x+16-P1X;
-    wire [5:0] sprite_row = in_p2 ? scan_y+16-p2y_q : scan_y+16-p1y_q;
+    // 33x33 = 中心 ± PR（curve_walker 的命中判定用同一个框 + sprite_mask）
+    wire in_p1 = scan_x >= P1X-PR && scan_x <= P1X+PR && scan_y+PR >= p1y_q && scan_y <= p1y_q+PR;
+    wire in_p2 = scan_x >= P2X-PR && scan_x <= P2X+PR && scan_y+PR >= p2y_q && scan_y <= p2y_q+PR;
+    wire [5:0] sprite_col = in_p2 ? scan_x+PR-P2X : scan_x+PR-P1X;
+    wire [5:0] sprite_row = in_p2 ? scan_y+PR-p2y_q : scan_y+PR-p1y_q;
     wire sprite_opaque;
     wire [8:0] sprite_colour;
     player_sprite icon (.clk(clk), .visible(in_p1 || in_p2), .player(in_p2), .col(sprite_col), .row(sprite_row),
