@@ -49,7 +49,7 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 | `-` | 切换当前系数的正负号 |
 | `Backspace` | 把当前系数清零 |
 | `Tab` | 切换选中的系数（`a` ↔ `b`） |
-| `Enter` | 发射；在开始画面上 = 开始游戏 |
+| `Enter` | 发射；在开始画面上 = 开始游戏；在胜利画面上 = 重新开始（比分清零，P1 先手） |
 | `KEY0` | 重置整个游戏（回到开始画面） |
 | `SW9` = 1 | **Debug input mode**（不需要键盘，见 §6.7） |
 
@@ -58,7 +58,7 @@ y(t) = a'·t² + b'·t        （a'、b' 是 a、b 经过固定缩放后的值�
 ### 玩家能看到什么
 
 - **开始画面**：reset 后显示 “GRAPH WAR” 标题、两个玩家和一条虚线弹道，下方的 PRESS ENTER 按钮每 0.5 秒亮 / 灭一次。按 `Enter`（或 `KEY3`）开始第一局。版面见 `docs/title_screen.png`。
-- **VGA**（“夜空”配色）：深夜蓝背景；P1 = Pikachu（左侧），P2 = Gengar（右侧）；石板灰圆形障碍物；P1 的曲线为黄色，P2 的为紫色。左上角显示现在轮到谁发射（黄色的 PIKACHU 或紫色的 GENGAR）。游戏结束时，整个屏幕填满获胜者的颜色。
+- **VGA**（“夜空”配色）：深夜蓝背景；P1 = Pikachu（左侧），P2 = Gengar（右侧）；石板灰圆形障碍物；P1 的曲线为黄色，P2 的为紫色。左上角显示现在轮到谁发射（黄色的 PIKACHU 或紫色的 GENGAR）。游戏结束时显示胜利画面：“PIKACHU WINS!” / “GENGAR WINS!”、放大的获胜者 sprite 和 PRESS ENTER TO RESTART（版面见 §6.15）。
 - **HEX5 / HEX4**：P1 比分 / P2 比分。
 - **HEX3..HEX0**：当前玩家选中的系数，显示正负号和 3 位十进制数字（例如 `- 1 2 5`）。
 - **LEDR**：轮到谁、选中了哪个系数、命中闪烁（§6.9）。
@@ -108,9 +108,11 @@ flowchart LR
     TS -->|x, y, colour, plot| MX
     GC -->|start_label, player| TL["turn_label"]
     TL -->|x, y, colour, plot| MX
+    GC -->|start_win, player| WS["win_screen<br/>sprite ROM"]
+    WS -->|x, y, colour, plot| MX
     SD -->|x, y, colour, plot| MX["pixel_mux<br/>(Tony)"]
     CW -->|x, y, plot| MX
-    GC -->|mux_sel, title_sel, label_sel, player| MX
+    GC -->|mux_sel, title_sel, label_sel, win_sel, player| MX
     MX --> VGA["vga_adapter<br/>(course IP)"] --> MON["VGA monitor"]
     GC -->|scores, player, flags| ST["status_display<br/>(Tony)"]
     CE -->|selected coef, field| ST
@@ -121,7 +123,7 @@ flowchart LR
 
 **一个回合的数据流：** （只在新一局开始时）`position_gen` 和 `obstacle_gen` 换一组新的位置和障碍物，`game_ctrl` 让 `scene_drawer` 重画场景，同时清掉所有旧曲线 → `turn_label` 在左上角写上射击者的名字 → 启用 `coef_entry` → 收到 `fire` 后启动 `curve_walker` → walker 每个 `tick` 让 `func_eval_poly` 前进一步，换算成屏幕 y，补线并逐 pixel 做碰撞检测，再经 `pixel_mux` 送到 VGA → 回报 `done` + `result` → `game_ctrl` 更新比分并交换回合。未命中时不重画场景，只重画左上角的名字，然后进入下一名玩家的输入。
 
-**任何时刻只有一个模块在写 VGA。** `mux_sel` 和 `title_sel` 由 `game_ctrl` 控制，scene drawer 和 walker 不会同时运行；开始画面期间 `title_sel = 1`，VGA 只接 `title_screen`；画回合标签期间 `label_sel = 1`，VGA 只接 `turn_label`。
+**任何时刻只有一个模块在写 VGA。** `mux_sel` 和 `title_sel` 由 `game_ctrl` 控制，scene drawer 和 walker 不会同时运行；开始画面期间 `title_sel = 1`，VGA 只接 `title_screen`；画回合标签期间 `label_sel = 1`，VGA 只接 `turn_label`；画胜利画面期间 `win_sel = 1`，VGA 只接 `win_screen`。
 
 ---
 
@@ -147,8 +149,8 @@ flowchart LR
 | 名称 | 值 | 用途 |
 |---|---|---|
 | `C_BG` | `9'b000_001_001` | 背景（深夜蓝，#0B132B） |
-| `C_P1` | `9'b010_101_101` | P1 获胜画面、开始画面上的 P1（青绿，#5BC0BE） |
-| `C_P2` | `9'b111_010_010` | P2 获胜画面、开始画面上的 P2（橙红，#FF5B42） |
+| `C_P1` | `9'b010_101_101` | 开始画面上的 P1（青绿，#5BC0BE） |
+| `C_P2` | `9'b111_010_010` | 开始画面上的 P2（橙红，#FF5B42） |
 | `C_OBS` | `9'b010_010_011` | 障碍物（石板灰） |
 | `C_CURVE1` | `9'b111_111_000` | P1 曲线和回合标签（Pikachu 黄） |
 | `C_CURVE2` | `9'b101_011_111` | P2 曲线和回合标签（Gengar 紫） |
@@ -360,7 +362,7 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 | Port | 方向 | 位宽 | 说明 |
 |---|---|---|---|
 | `start` | in | 1 | pulse |
-| `mode` | in | 2 | 0 = 普通场景，1 = 全屏填 `C_P1`（P1 获胜），2 = 全屏填 `C_P2`（P2 获胜） |
+| `mode` | in | 2 | 0 = 普通场景，1 = 全屏填 `C_P1`，2 = 全屏填 `C_P2`。胜利画面改由 `win_screen` 画以后，top level 固定接 `MODE_SCENE`，1 / 2 不再使用 |
 | `p1y`, `p2y` | in | 9 | |
 | `obs` | in | 75 | 当前这一局的障碍物（§4.5）；只在 `pos_load` 时改变，扫屏期间不变，所以不用锁存 |
 | `x`, `y`, `colour`, `plot` | out | 10, 9, 9, 1 | `plot = busy` |
@@ -383,7 +385,7 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 | 游戏结束 | `HEX3..0` 显示 `P  1` / `P  2`；所有 `LEDR` 以 2 Hz 闪烁 |
 
 ### 6.10 `pixel_mux` [Tony] — comb.
-`mux_sel = 0` → 输出 `scene_drawer` 的信号（`title_sel = 1` 时换成 `title_screen` 的信号，`label_sel = 1` 时换成 `turn_label` 的信号）。`mux_sel = 1` → 输出 walker 的 `px, py, plot`，颜色为 `player ? C_CURVE2 : C_CURVE1`；walker 的点落在回合标签的框里时不写（`plot = 0`，只是不显示，碰撞判定不受影响）。开始画面和画标签期间 `mux_sel` 一定是 0。
+`mux_sel = 0` → 输出 `scene_drawer` 的信号（`title_sel = 1` 时换成 `title_screen` 的信号，`label_sel = 1` 时换成 `turn_label` 的信号，`win_sel = 1` 时换成 `win_screen` 的信号）。`mux_sel = 1` → 输出 walker 的 `px, py, plot`，颜色为 `player ? C_CURVE2 : C_CURVE1`；walker 的点落在回合标签的框里时不写（`plot = 0`，只是不显示，碰撞判定不受影响）。开始画面、画标签和胜利画面期间 `mux_sel` 一定是 0。
 
 ### 6.11 `game_ctrl` [Will]
 | State | `mux_sel` | 输出 / 动作 | 下一状态 |
@@ -400,15 +402,15 @@ Auto-repeat 过滤：按住一个键时，键盘会重复发送它的 make code�
 | `S_SHOOT` | 1 | `start_shot=1` | `S_WAIT_SHOT` |
 | `S_WAIT_SHOT` | 1 | 收到 `shot_done` 时：锁存 `last_hit = (result==RES_HIT)`；命中则 `score[player]++` | `S_SHOW` |
 | `S_SHOW` | 1 | 等待 1 秒（`SHOW_CYCLES`） | 命中且比分 = 3 → `S_OVER_DRAW`；命中 → 交换玩家，`S_NEW_ROUND`（重画，清掉所有曲线）；**未命中 → 交换玩家，`S_LABEL`（只重画左上角的名字，不重画场景，曲线留在屏幕上）** |
-| `S_OVER_DRAW` | 0 | `start_draw=1`，`mode = winner ? MODE_P2_WIN : MODE_P1_WIN` | `S_WAIT_OVER` |
-| `S_WAIT_OVER` | 0 | | `draw_done` → `S_OVER` |
-| `S_OVER` | 0 | `game_over=1` | 保持，直到 reset |
+| `S_OVER_DRAW` | 0 | `win_sel=1`，`start_win=1`（`win_screen` 锁存 `player` = 获胜者） | `S_WAIT_OVER` |
+| `S_WAIT_OVER` | 0 | `win_sel=1` | `win_done` → `S_OVER` |
+| `S_OVER` | 0 | `game_over=1` | `start_game` → 比分清零，`player = P1`，`last_hit = 0`，`S_NEW_ROUND`（新的一局，不回开始画面） |
 
-**`mux_sel` 是电平信号，由 state 直接译码**（上表第二列），不是只在某一拍拉高的 pulse。walker 在 `S_SHOOT`、`S_WAIT_SHOT` 期间一直在画点，`scene_drawer` 在 `S_DRAW`/`S_WAIT_DRAW`、`S_OVER_DRAW`/`S_WAIT_OVER` 期间一直在扫屏，这些 state 里 `mux_sel` 都必须保持对应的值。`mode` 只需要在 `start_draw` 那一拍有效，由 `scene_drawer` 锁存（§6.8）。
+**`mux_sel` 是电平信号，由 state 直接译码**（上表第二列），不是只在某一拍拉高的 pulse。walker 在 `S_SHOOT`、`S_WAIT_SHOT` 期间一直在画点，`scene_drawer` 在 `S_DRAW`/`S_WAIT_DRAW` 期间、`win_screen` 在 `S_OVER_DRAW`/`S_WAIT_OVER` 期间一直在扫屏，这些 state 里 `mux_sel` 都必须保持对应的值。
 
 Reset → `S_TITLE_DRAW`，`player = P1`，比分清零，`prompt_on = 1`。
-输入：`start_game` = 键盘 Enter 的 `key_ev` 或 `KEY3` 的 pulse（top level 里产生，开始画面上没有键盘也能开始）；`title_done` 来自 `title_screen`；`label_done` 来自 `turn_label`。
-输出：`player`、`score1`、`score2`、`mux_sel`、`title_sel`、`label_sel`、`mode`、`input_en`、`start_draw`、`start_shot`、`start_title`、`start_label`、`prompt_on`、`pos_load`、`last_hit`、`game_over`。
+输入：`start_game` = 键盘 Enter 的 `key_ev` 或 `KEY3` 的 pulse（top level 里产生，开始画面上没有键盘也能开始）；`title_done` 来自 `title_screen`；`label_done` 来自 `turn_label`；`win_done` 来自 `win_screen`。`start_game` 在开始画面和胜利画面（`S_OVER`）上有效。
+输出：`player`、`score1`、`score2`、`mux_sel`、`title_sel`、`label_sel`、`win_sel`、`input_en`、`start_draw`、`start_shot`、`start_title`、`start_label`、`start_win`、`prompt_on`、`pos_load`、`last_hit`、`game_over`。
 每次进入 `S_INPUT` 之前一定经过 `S_LABEL`，而且那时 `player` 已经是这一回合的射击者，所以左上角永远显示当前的射击者。
 
 **开始画面的闪烁：** `S_TITLE_DRAW` 到下一次 `S_TITLE_DRAW` 正好 `BLINK_N` 个 cycle（`BLINK_CYCLES` = 25,000,000，0.5 秒，包括重画的 6 ms），每次翻转 `prompt_on` 并整屏重画一遍。`count` 和 `S_SHOW` 共用。重画期间（`S_TITLE_WAIT`）按 Enter 也会直接开始：`scene_drawer` 会重画整个屏幕，`title_screen` 剩下的 pixel 因为 `title_sel = 0` 不会写进 VGA。
@@ -467,8 +469,28 @@ ROM 是同步读（这样 Quartus 才会放进 M10K），所以多一级 pipelin
 | `done` | out | 1 | 最后一个 pixel 写完之后的那一拍 pulse |
 
 - 每次画整个 88×22 的框（x 4…91、y 4…25，1,936 个 pixel，约 39 µs），框里不是字的地方画 `C_BG`，所以会擦掉上一个名字。框在障碍物区域（x ≥ 100）左边、玩家（y ≥ 84）上面，不会盖住它们；曲线不会画进这个框（§6.10）。
-- 字体 5×7，每个字 6 列（含 1 列间隔），放大 2 倍；两个名字的 bitmap 是写在 `turn_label.v` 里的常量（每行 41 bit），不占 memory。
+- 字体 5×7，每个字 6 列（含 1 列间隔），放大 2 倍；两个名字的 bitmap 是写在 `turn_label.v` 里的常量（每行 41 bit），不占 memory。常量由 `tools/font5x7.py "PIKACHU" 6` 生成。
 - 输出和 `title_screen` 一样晚计数器一拍（寄存器输出）。
+
+### 6.15 `win_screen` — 胜利画面
+用 raster scan 画满整个屏幕（307,200 个 pixel，约 6.1 ms），和 `title_screen` 一样。预览：`tb_win_screen` 生成 `sim/win_p1.ppm`、`sim/win_p2.ppm`。
+
+| Port | 方向 | 位宽 | 说明 |
+|---|---|---|---|
+| `start` | in | 1 | 来自 `game_ctrl` 的 pulse（`S_OVER_DRAW`） |
+| `winner` | in | 1 | 在 `start` 时锁存：0 = P1 Pikachu，1 = P2 Gengar（`game_ctrl` 接 `player`，游戏结束时没有交换） |
+| `x`, `y`, `colour`, `plot` | out | 10, 9, 9, 1 | |
+| `done` | out | 1 | 最后一个 pixel 写完之后的那一拍 pulse |
+
+版面（颜色优先级从上到下）：
+
+- **标题** y 36–63：“PIKACHU WINS!” / “GENGAR WINS!”，5×7 字体放大 4 倍，每个字 8 列（找列只要移位），颜色 = 获胜者曲线的颜色（`C_CURVE1` 黄 / `C_CURVE2` 紫），水平居中。
+- **PRESS ENTER TO RESTART** y 424–437：放大 2 倍，`C_CREAM`。
+- **获胜者的 sprite**：放大 8 倍（264×264），左上角 (188, 118)，只画不透明的 pixel。用自己的 `player_sprite` ROM（和 `scene_drawer` 的内容一样，再多约 3 个 M10K）。
+- **圆**：圆心 (320, 250)，r = 150，Pikachu 是天蓝 `9'b011_101_111`，Gengar 是浅紫 `9'b110_101_111`。
+- **背景** `C_BG`。
+
+字的 bitmap 是 `tools/font5x7.py` 生成的常量（`python3 tools/font5x7.py "PIKACHU WINS!" 8`）。sprite ROM 是同步读，所以和 `title_screen` 一样多一级 pipeline：计数器发出地址，下一拍 `x, y, plot` 和 ROM 输出一起有效，`colour` 由组合逻辑算出。
 
 ---
 
@@ -527,8 +549,9 @@ ROM 是同步读（这样 Quartus 才会放进 M10K），所以多一级 pipelin
 | `coef_entry` | 输入 `1 2 5` → 125；`9 9 9 9` → 保持 999（不会回绕成 783）；`-` 切换符号；Backspace → 0；Tab 切换字段；P1、P2 的值互不影响；`enable=0` 时忽略按键；debug mode 能载入 `SW` |
 | `status_display` | 0、9、10、99、100、999 的 BCD；符号位不亮 / 显示负号 |
 | `turn_label` | 在 `tb_graph_war_top` 里测：第一局画完后框里正好是黄色 PIKACHU（428 个字的 pixel，其余是 `C_BG`）；P1 未命中后变成紫色 GENGAR；P2 之后变回 PIKACHU；曲线没有画进框里；画场景 + 标签正好 307,200 + 1,936 次写入，未命中时只写曲线 + 1,936 |
+| `win_screen` | 两个获胜者各画一张：`plot` 恰好 307,200 次，每个 pixel 写一次，`done` 在最后一次写入后一拍；放大 8 倍的 sprite 和 sprite ROM 逐 pixel 一致（透明的地方是圆或背景）；标题是获胜者颜色的字，PRESS ENTER TO RESTART 在；忙的时候 `start` 被忽略。`tb_graph_war_top` 里再把 `result` 强制成命中打完一整局：胜利画面正确，按 Enter 之后比分清零、P1 先手、画出新场景 |
 | `title_screen` | `plot` 恰好 307,200 次，每个 pixel 写一次，`done` 在最后一次写入后一拍；天空、地面、半圆、方块、按钮的颜色；标题 / 弹道 / 标签 / 按钮文字的墨水都在；`prompt_on = 0` 时按钮区域全是 `C_BG`，其他 pixel 和 `prompt_on = 1` 完全一样；忙的时候 `start` 被忽略 |
-| `game_ctrl` | reset → 开始画面，不 `pos_load`、不画场景；`prompt_on` 每 `BLINK_N` 个 cycle 翻转一次并重画；开始画面上 `fire` 被忽略；重画期间按 `start_game` 也能开始；每次进入 `S_INPUT` 之前都为当前玩家画了回合标签；未命中 → 交换玩家，**不重画场景**，只画标签；命中 → 比分 +1，`pos_load`，重画；第三次命中 → 以正确的获胜者 mode 进入 `S_OVER_DRAW`，等 `draw_done` 后进入 `S_OVER`；`mux_sel` 在每个 state 都等于 §6.11 表中的值 |
+| `game_ctrl` | reset → 开始画面，不 `pos_load`、不画场景；`prompt_on` 每 `BLINK_N` 个 cycle 翻转一次并重画；开始画面上 `fire` 被忽略；重画期间按 `start_game` 也能开始；每次进入 `S_INPUT` 之前都为当前玩家画了回合标签；未命中 → 交换玩家，**不重画场景**，只画标签；命中 → 比分 +1，`pos_load`，重画；第三次命中 → 进入 `S_OVER_DRAW`，`start_win` 时 `player` 是获胜者，等 `win_done` 后进入 `S_OVER`；胜利画面上按 `start_game` → 比分清零、P1 先手、`pos_load` + 重画，不回开始画面；`mux_sel` 在每个 state 都等于 §6.11 表中的值 |
 
 板上 / DESim 检查：VGA 场景和曲线先在 DESim（Windows）上验证；键盘只能在真实的板子上测。
 
@@ -553,7 +576,7 @@ ROM 是同步读（这样 Quartus 才会放进 M10K），所以多一级 pipelin
 |---|---|---|
 | ~~2026 版 `vga_adapter` 不支持 320×240 × 9-bit~~ | **已关闭（2026-11-11）：已确认支持** | Tony |
 | 640×480 的背景 `.mif` | 已生成全 0 的 `quartus/black_640_9.mif` | Tony |
-| 640×480 的 frame buffer 约占 68% 的 M10K；开始画面的墨水 ROM 再加 307,200 bit（约 38 个 M10K） | 还没在 Quartus 里编译确认；如果放不下，先把墨水 ROM 改成只存有字的行，再不行退回 320×240（`git` 里有改动前的版本） | 两人 |
+| 640×480 的 frame buffer 约占 68% 的 M10K；开始画面的墨水 ROM 再加 307,200 bit（约 38 个 M10K）；两份 sprite ROM（`scene_drawer`、`win_screen`）各约 3 个 | 还没在 Quartus 里编译确认；如果放不下，先让 `win_screen` 和 `scene_drawer` 共用一份 sprite ROM（两者不会同时扫屏），再把墨水 ROM 改成只存有字的行，再不行退回 320×240（`git` 里有改动前的版本） | 两人 |
 | 圆形碰撞检测用了乘法（两个 `obstacle_map` 各 6 个平方，`obstacle_gen` 6 个） | 还没在 Quartus 里确认 timing。最长的组合路径是：坐标寄存器 → 减法 → 平方 → 加法 → 比较 → `colour` / `wall`，预计在 20 ns 以内；如果不过，把 `wall` 打一拍 | Will |
 | 演示当天键盘不可靠 | Debug mode（SW + KEY）可以完全替代 | Tony |
 | 集成太晚 | 每周 build-up；milestone 版本打 tag | 两人 |
@@ -677,3 +700,4 @@ python3 tools/golden.py shoot -a 0 -b 0 --y1 240 --obs 250,240,50/400,400,40/480
 | 0.5 | 2026-11-25 | 障碍物改为 3 个随机圆形：每局开始时由新 module `obstacle_gen` 生成（半径 30–60，整个圆在 x 100–539，互不重叠且间隔 ≥ 10 px）；`obstacle_map` 改为判断是否在圆内；`scene_drawer`、`curve_walker` 增加 `obs` 输入；附录 B 改用默认地图重算（§1、D6、D7、D9、§3、§4.5、§6.2、§6.3、§6.8、§6.11、§6.12、§9、§11、附录 B） |
 | 0.6 | 2026-12-01 | 新增开始画面：`title_screen`（形状层 + 1-bit 墨水 ROM）、`game_ctrl` 新增 `S_TITLE_DRAW` / `S_TITLE_WAIT` / `S_TITLE`，PRESS ENTER 每 0.5 秒闪烁，Enter 或 `KEY3` 开始；`pixel_mux` 增加 `title_sel`；新增 `C_CREAM`、`BLINK_CYCLES`；第一局的地图和位置因此也是随机的（§1、§3、§4.3、§6.10、§6.11、§6.13、§7、§9、§11） |
 | 0.7 | 2026-12-01 | 玩家换成 33×33 的 sprite（P1 Pikachu、P2 Gengar）后，命中判定改为 sprite 上不透明的 pixel：`PR = 16`，新增 `sprite_mask`（由 `tools/build_sprite_mask.py` 生成）；自己的 33×33 框里不画曲线；P1 曲线改为黄色、P2 改为紫色；新增 `turn_label`（左上角显示当前射击者），`game_ctrl` 新增 `S_LABEL` / `S_WAIT_LABEL`，`pixel_mux` 增加 `label_sel` 并且不让曲线画进标签框（§1、D12、§3、§4.3、§4.4、§5.3、§6.2、§6.8、§6.10、§6.11、§6.14、§9） |
+| 0.8 | 2026-12-01 | 胜利画面改为新 module `win_screen`：获胜者的 sprite 放大 8 倍放在亮色圆上，标题 “PIKACHU WINS!” / “GENGAR WINS!”，下方 PRESS ENTER TO RESTART；`game_ctrl` 去掉 `mode` 输出，新增 `win_sel` / `start_win` / `win_done`，`S_OVER` 上按 Enter 或 `KEY3` 重新开始（比分清零，P1 先手）；`pixel_mux` 增加 `win_sel`；新增 `tools/font5x7.py`（§1、§3、§4.3、§6.8、§6.10、§6.11、§6.14、§6.15、§9） |

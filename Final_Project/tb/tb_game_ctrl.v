@@ -5,17 +5,18 @@
 //   假 drawer：收到 start_draw 后忙 DRAW_LEN 个 cycle，然后 draw_done pulse
 //   假 walker：收到 start_shot 后忙 SHOT_LEN 个 cycle，然后 shot_done pulse，result = next_result
 //   假 label：收到 start_label 后忙 LABEL_LEN 个 cycle，然后 label_done pulse
+//   假 win：收到 start_win 后忙 WIN_LEN 个 cycle，然后 win_done pulse
 // monitor 一直在检查：title 忙的时候 title_sel 必须是 1、mux_sel 是 0；drawer 忙的时候 title_sel、mux_sel 都是 0；
 // walker 忙的时候 mux_sel 必须是 1；label 忙的时候 label_sel = 1、mux_sel = 0。
 // 每次进入输入（input_en 变 1）之前，必须刚画过回合标签，而且画的是这一回合的 player。
 //
 //   Test 0  reset -> 开始画面：画 title，不 pos_load、不画场景；PRESS ENTER 每 BLINK 个 cycle 亮 / 灭交替；
 //           开始画面上的 fire 被忽略；重画期间按 start_game 也能开始
-//   Test 1  start_game -> pos_load、重画（MODE_SCENE），然后进入输入，player = P1
+//   Test 1  start_game -> pos_load、重画场景，然后进入输入，player = P1
 //   Test 2  P1 未命中 -> 交换到 P2，不重画、没有 pos_load，比分不变
 //   Test 3  P2 命中 -> score2 = 1，暂停期间 last_hit = 1，然后 pos_load + 重画，交换到 P1
-//   Test 4  P1 连续命中 3 次（中间 P2 未命中）-> 画 MODE_P1_WIN，draw_done 之后 game_over
-//   Test 5  game_over 之后保持，fire 被忽略
+//   Test 4  P1 连续命中 3 次（中间 P2 未命中）-> 画胜利画面（start_win 时 player = P1），win_done 之后 game_over
+//   Test 5  game_over 之后保持，fire 被忽略；start_game -> 比分清零、P1 先手、pos_load + 重画，开始新的一局
 //   Test 6  enable 之外的 fire（暂停期间）被忽略
 //   Test 7  reset 回到开始画面，start_game 之后重新开始
 //
@@ -25,30 +26,31 @@
 module tb_game_ctrl;
     `include "params.vh"
 
-    localparam SHOW = 10, DRAW_LEN = 20, SHOT_LEN = 15, TITLE_LEN = 25, BLINK = 60, LABEL_LEN = 8;
+    localparam SHOW = 10, DRAW_LEN = 20, SHOT_LEN = 15, TITLE_LEN = 25, BLINK = 60, LABEL_LEN = 8, WIN_LEN = 30;
 
     reg clk = 0;
     always #10 clk = ~clk;          // 50 MHz
 
     reg resetn, fire, start_game;
     reg [1:0] next_result;
-    reg draw_done, shot_done, title_done, label_done;
+    reg draw_done, shot_done, title_done, label_done, win_done;
     reg [1:0] result;
 
     wire player, last_hit, mux_sel, input_en, start_draw, start_shot, pos_load, show_result, game_over;
-    wire title_sel, start_title, prompt_on, label_sel, start_label;
-    wire [1:0] score1, score2, mode;
+    wire title_sel, start_title, prompt_on, label_sel, start_label, win_sel, start_win;
+    wire [1:0] score1, score2;
 
     game_ctrl #(.SHOW_N(SHOW), .BLINK_N(BLINK)) dut (
         .clk(clk), .resetn(resetn),
-        .start_game(start_game), .title_done(title_done), .label_done(label_done), .fire(fire),
+        .start_game(start_game), .title_done(title_done), .label_done(label_done), .win_done(win_done), .fire(fire),
         .draw_done(draw_done), .shot_done(shot_done), .result(result),
         .player(player), .score1(score1), .score2(score2), .last_hit(last_hit),
-        .mux_sel(mux_sel), .mode(mode), .input_en(input_en),
+        .mux_sel(mux_sel), .input_en(input_en),
         .start_draw(start_draw), .start_shot(start_shot), .pos_load(pos_load),
         .show_result(show_result), .game_over(game_over),
         .title_sel(title_sel), .start_title(start_title), .prompt_on(prompt_on),
-        .label_sel(label_sel), .start_label(start_label)
+        .label_sel(label_sel), .start_label(start_label),
+        .win_sel(win_sel), .start_win(start_win)
     );
 
     integer errors = 0;
@@ -58,7 +60,8 @@ module tb_game_ctrl;
     integer labels = 0, label_cnt = 0, inputs = 0;
     reg draw_busy = 0, shot_busy = 0, title_busy = 0, label_busy = 0;
     reg label_player = 0, label_fresh = 0, prev_input = 0;
-    reg [1:0] last_mode;
+    integer wins = 0, win_cnt = 0, n_titles = 0;
+    reg win_busy = 0, win_player = 0;
     reg prev_draw = 0, prev_shot = 0;
     always @(posedge clk) begin prev_draw <= start_draw; prev_shot <= start_shot; end
 
@@ -75,12 +78,26 @@ module tb_game_ctrl;
         shot_done <= 0;
         title_done <= 0;
         label_done <= 0;
+        win_done <= 0;
         cyc = cyc + 1;
         prev_input <= input_en;
         if (!resetn) begin
-            draw_busy <= 0; shot_busy <= 0; title_busy <= 0; label_busy <= 0;
+            draw_busy <= 0; shot_busy <= 0; title_busy <= 0; label_busy <= 0; win_busy <= 0;
             label_fresh = 0;
         end else begin
+            // 胜利画面
+            if (start_win) begin
+                wins = wins + 1;
+                win_player = player;
+                if (win_sel !== 1 || mux_sel !== 0) begin errors = errors + 1; $display("FAIL @%0t: start_win without win_sel", $time); end
+                win_busy <= 1; win_cnt = 0;
+            end else if (win_busy) begin
+                if (win_sel !== 1 || mux_sel !== 0 || game_over !== 0) begin errors = errors + 1; $display("FAIL @%0t: bad selects while drawing the win screen", $time); end
+                win_cnt = win_cnt + 1;
+                if (win_cnt == WIN_LEN) begin win_busy <= 0; win_done <= 1; end
+            end
+            if ((draw_busy || label_busy || title_busy) && win_sel !== 0) begin errors = errors + 1; $display("FAIL @%0t: win_sel=1 while another drawer is busy", $time); end
+
             // 回合标签
             if (start_label) begin
                 labels = labels + 1;
@@ -119,7 +136,6 @@ module tb_game_ctrl;
 
             if (start_draw) begin
                 draws = draws + 1;
-                last_mode = mode;
                 if (mux_sel !== 0) begin errors = errors + 1; $display("FAIL @%0t: mux_sel=1 at start_draw", $time); end
                 draw_busy <= 1; draw_cnt = 0;
             end else if (draw_busy) begin
@@ -185,7 +201,7 @@ module tb_game_ctrl;
 
     initial begin
         resetn = 0; fire = 0; start_game = 0; next_result = RES_OFF; result = RES_OFF;
-        draw_done = 0; shot_done = 0; title_done = 0; label_done = 0;
+        draw_done = 0; shot_done = 0; title_done = 0; label_done = 0; win_done = 0;
         repeat (3) @(negedge clk);
         resetn = 1;
 
@@ -215,7 +231,6 @@ module tb_game_ctrl;
         check(title_sel == 0, "title_sel should be 0 after the game starts");
         check(loads == 1, "expected 1 pos_load after reset");
         check(draws == 1, "expected 1 draw after reset");
-        check(last_mode == MODE_SCENE, "first draw mode is not MODE_SCENE");
         check(labels == 1 && label_player == 0, "label should be drawn once, for P1, before the first input");
         check(player == 0, "first player is not P1");
         check(mux_sel == 1, "mux_sel != 1 in S_INPUT");
@@ -248,7 +263,6 @@ module tb_game_ctrl;
         check(draws == 2, "hit should redraw");
         check(loads == 2, "hit should pos_load");
         check(labels == 3 && label_player == 0, "hit should redraw the scene and then the label for P1");
-        check(last_mode == MODE_SCENE, "redraw mode is not MODE_SCENE");
 
         // ---------- Test 4 ----------
         $display("Test 4: P1 hits 3 times -> P1 wins");
@@ -262,8 +276,8 @@ module tb_game_ctrl;
         shoot(RES_HIT);  wait_next;      // P1 3:1 -> 结束
         check(score1 == 3 && score2 == 1, "final score should be 3:1");
         check(game_over == 1, "game_over not set after 3rd hit");
-        check(last_mode == MODE_P1_WIN, "win screen mode is not MODE_P1_WIN");
-        check(draws == 5, "expected 5 draws total (2 + 2 hits + win screen)");
+        check(wins == 1 && win_player == 0, "win screen should be drawn once, for P1");
+        check(draws == 4, "expected 4 scene draws total (2 + 2 hits; the win screen is not a scene draw)");
         check(loads == 4, "expected 4 pos_load total");
         check(mux_sel == 0, "mux_sel should be 0 in S_OVER");
         check(player == 0, "player should stay as winner P1");
@@ -277,6 +291,18 @@ module tb_game_ctrl;
         check(game_over == 1, "game_over did not hold");
         check(shots == 7, "fire after game over should be ignored");
         check(input_en == 0, "input_en should be 0 after game over");
+        check(wins == 1, "win screen should be drawn only once");
+
+        $display("Test 5b: start_game on the win screen restarts the game");
+        n_titles = titles;
+        press_start;
+        wait (input_en); @(negedge clk);
+        check(game_over == 0 && score1 == 0 && score2 == 0, "restart should clear the scores");
+        check(player == 0, "P1 should start the new game");
+        check(loads == 5 && draws == 5, "restart should pos_load and redraw the scene");
+        check(title_sel == 0 && titles == n_titles, "restart should not go back to the title screen");
+        shoot(RES_HIT); wait_next;
+        check(score1 == 1 && player == 1, "new game should count from 0");
 
         // ---------- Test 7 ----------
         $display("Test 7: reset -> title screen, start_game restarts the game");
@@ -285,10 +311,10 @@ module tb_game_ctrl;
         check(score1 == 0 && score2 == 0 && player == 0 && game_over == 0, "reset did not clear state");
         repeat (TITLE_LEN + 10) @(negedge clk);
         check(title_sel == 1 && titles == 1 && prompt_on == 1, "reset should go back to the title screen");
-        check(draws == 5 && loads == 4, "title screen should not draw the scene");
+        check(draws == 6 && loads == 6, "title screen should not draw the scene");
         press_start;
         wait (input_en); @(negedge clk);
-        check(draws == 6 && loads == 5, "start_game should pos_load and redraw");
+        check(draws == 7 && loads == 7, "start_game should pos_load and redraw");
 
         if (errors == 0) $display("PASS: all tests passed");
         else             $display("FAILED: %0d error(s)", errors);

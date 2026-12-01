@@ -12,6 +12,8 @@
 //   Test 4  P2 用 debug mode（SW9 + KEY1/KEY3）发射 -> 画出 P2（紫色）的曲线，回到 P1，标签变回 PIKACHU
 //   Test 5  P1 只用键盘：Backspace 清零、- 变号、Tab 切到 b，输入 a=-30、b=64，Enter 发射
 //   Test 6  再 reset 一次，用 KEY3 离开开始画面
+//   Test 7  把 walker 的 result 强制成 HIT，打 5 发（P1、P2 轮流命中）-> P1 3:2 获胜：胜利画面是 win_screen 画的，
+//           正中间是放大的 Pikachu，标题是黄字；HEX 显示游戏结束；按 Enter -> 比分清零，P1 先手，画出新的场景
 //   全程：VGA 没有越界的写入
 // 结束时把画面存成 sim/top_frame.ppm，可以直接打开看。
 //
@@ -259,6 +261,38 @@ module tb_graph_war_top;
         repeat (5) @(negedge clk);
         check(dut.vga.pixel(320, 0) == C_BG, "KEY3 should start the game and draw the scene");
         check(dut.score1 == 0 && dut.score2 == 0, "scores should be 0 after reset");
+
+        // ---------- Test 7 ----------
+        $display("Test 7: forced hits until P1 wins, then Enter restarts");
+        force dut.result = RES_HIT;
+        for (i = 0; i < 5; i = i + 1) begin
+            tap(KEY_ENTER);
+            wait_turn;
+        end
+        release dut.result;
+        check(dut.game_over == 1 && dut.score1 == 3 && dut.score2 == 2, "P1 should win 3:2");
+        check(dut.vga.pixel(5, 5) == C_BG, "win screen background");
+        // sprite 放大 8 倍，左上角 (188,118)：ROM (col 9, row 16) 是 Pikachu 身上的一个不透明 pixel
+        check(dut.vga.pixel(188 + 9*8 + 4, 118 + 16*8 + 4) == dut.win.icon.sprite_rom.mem[16 * 36 + 9],
+              "win screen should show the enlarged Pikachu");
+        check(dut.win.icon.sprite_rom.mem[16 * 36 + 9] != 9'h1C7, "test setup: that sprite pixel should be opaque");
+        n1 = 0;
+        for (j = 30; j < 70; j = j + 1)
+            for (i = 0; i < SCREEN_W; i = i + 1)
+                if (dut.vga.pixel(i, j) == C_CURVE1) n1 = n1 + 1;
+        check(n1 > 1000, "PIKACHU WINS! title should be yellow");
+        n1 = 0;
+        for (j = 420; j < 440; j = j + 1)
+            for (i = 0; i < SCREEN_W; i = i + 1)
+                if (dut.vga.pixel(i, j) == C_CREAM) n1 = n1 + 1;
+        check(n1 > 500, "PRESS ENTER TO RESTART should be on the win screen");
+        tap(KEY_ENTER);
+        wait (dut.input_en);
+        repeat (5) @(negedge clk);
+        check(dut.game_over == 0 && dut.score1 == 0 && dut.score2 == 0 && dut.player == 0,
+              "Enter on the win screen should restart with 0:0, P1 first");
+        check(dut.vga.pixel(320, 0) == C_BG && dut.title_sel == 0, "restart should draw a new scene");
+        check_label(0, "new game label should say PIKACHU");
 
         check(dut.vga.bad_writes == 0, "VGA write outside 640x480");
 

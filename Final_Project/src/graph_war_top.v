@@ -8,11 +8,12 @@
 //                                        |  pos_load -> obstacle_gen -> obs     -> scene_drawer, walker
 //   title_screen --+                         （开始画面：reset 后显示，Enter / KEY3 开始）
 //   turn_label   --+                         （左上角：轮到 PIKACHU / GENGAR）
+//   win_screen   --+                         （胜利画面：获胜者放大的 sprite，Enter / KEY3 重新开始）
 //   scene_drawer --+--> pixel_mux --> vga_adapter --> VGA
 //   curve_walker --+
 //   game_ctrl / coef_entry --> status_display --> HEX5..0, LEDR
 //
-// 引脚：KEY0 = reset（active-low），KEY1/KEY2/KEY3 = debug 载入 a / 载入 b(c) / 发射（开始画面上 KEY3 = 开始），
+// 引脚：KEY0 = reset（active-low），KEY1/KEY2/KEY3 = debug 载入 a / 载入 b(c) / 发射（开始画面、胜利画面上 KEY3 = 开始），
 //       SW9 = debug mode，SW8 = KEY2 载入 c，SW7..0 = debug 输入值
 //
 // 参数 RATE / SHOW / BLINK 只是为了仿真能改小：上板用默认值（manual 里的 RATE_N、SHOW_CYCLES、BLINK_CYCLES）
@@ -71,25 +72,26 @@ module graph_war_top #(
         .key_code(key_code), .key_ext(key_ext), .key_ev(key_ev)
     );
 
-    // 开始画面：键盘 Enter，或者 KEY3（没有键盘、只用 debug mode 的时候）
+    // 开始画面 / 胜利画面：键盘 Enter，或者 KEY3（没有键盘、只用 debug mode 的时候）
     wire start_game = (key_ev && key_code == KEY_ENTER) || key_p[3];
 
     // ---------------------------------------------------------------- game_ctrl
-    wire fire, draw_done, shot_done, title_done, label_done;
-    wire [1:0] result, score1, score2, mode;
+    wire fire, draw_done, shot_done, title_done, label_done, win_done;
+    wire [1:0] result, score1, score2;
     wire player, last_hit, mux_sel, input_en, start_draw, start_shot, pos_load, show_result, game_over;
-    wire title_sel, start_title, prompt_on, label_sel, start_label;
+    wire title_sel, start_title, prompt_on, label_sel, start_label, win_sel, start_win;
 
     game_ctrl #(.SHOW_N(SHOW), .BLINK_N(BLINK)) ctrl (
         .clk(clk), .resetn(resetn),
-        .start_game(start_game), .title_done(title_done), .label_done(label_done), .fire(fire),
+        .start_game(start_game), .title_done(title_done), .label_done(label_done), .win_done(win_done), .fire(fire),
         .draw_done(draw_done), .shot_done(shot_done), .result(result),
         .player(player), .score1(score1), .score2(score2), .last_hit(last_hit),
-        .mux_sel(mux_sel), .mode(mode), .input_en(input_en),
+        .mux_sel(mux_sel), .input_en(input_en),
         .start_draw(start_draw), .start_shot(start_shot), .pos_load(pos_load),
         .show_result(show_result), .game_over(game_over),
         .title_sel(title_sel), .start_title(start_title), .prompt_on(prompt_on),
-        .label_sel(label_sel), .start_label(start_label)
+        .label_sel(label_sel), .start_label(start_label),
+        .win_sel(win_sel), .start_win(start_win)
     );
 
     // ---------------------------------------------------------------- 系数输入
@@ -149,7 +151,7 @@ module graph_war_top #(
     wire [8:0] sy, scolour;
     wire       splot;
     scene_drawer scene (
-        .clk(clk), .resetn(resetn), .start(start_draw), .mode(mode),
+        .clk(clk), .resetn(resetn), .start(start_draw), .mode(MODE_SCENE),   // 胜利画面改由 win_screen 画
         .p1y(p1y), .p2y(p2y), .obs(obs),
         .x(sx), .y(sy), .colour(scolour), .plot(splot), .done(draw_done)
     );
@@ -172,6 +174,15 @@ module graph_war_top #(
         .x(lbl_x), .y(lbl_y), .colour(lbl_colour), .plot(lbl_plot), .done(label_done)
     );
 
+    // ---------------------------------------------------------------- 胜利画面
+    wire [9:0] win_x;
+    wire [8:0] win_y, win_colour;
+    wire       win_plot;
+    win_screen win (
+        .clk(clk), .resetn(resetn), .start(start_win), .winner(player),
+        .x(win_x), .y(win_y), .colour(win_colour), .plot(win_plot), .done(win_done)
+    );
+
     // ---------------------------------------------------------------- VGA
     wire [9:0] vx;
     wire [8:0] vy, vcolour;
@@ -182,6 +193,8 @@ module graph_war_top #(
         .title_x(ttl_x), .title_y(ttl_y), .title_colour(ttl_colour), .title_plot(ttl_plot),
         .label_sel(label_sel),
         .label_x(lbl_x), .label_y(lbl_y), .label_colour(lbl_colour), .label_plot(lbl_plot),
+        .win_sel(win_sel),
+        .win_x(win_x), .win_y(win_y), .win_colour(win_colour), .win_plot(win_plot),
         .scene_x(sx), .scene_y(sy), .scene_colour(scolour), .scene_plot(splot),
         .px(cpx), .py(cpy), .curve_plot(cplot),
         .x(vx), .y(vy), .colour(vcolour), .plot(vplot)
