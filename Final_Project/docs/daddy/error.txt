@@ -1,0 +1,103 @@
+Info (12021): Found 1 design units, including 1 entities, in source file src/vga_controller.v
+	Info (12023): Found entity 1: vga_controller
+Info (12021): Found 1 design units, including 1 entities, in source file src/vga_address_translator.v
+	Info (12023): Found entity 1: vga_address_translator
+Info (12021): Found 1 design units, including 1 entities, in source file src/vga_adapter.v
+	Info (12023): Found entity 1: vga_adapter
+Info (12021): Found 1 design units, including 1 entities, in source file src/title_screen.v
+	Info (12023): Found entity 1: title_screen
+Info (12021): Found 1 design units, including 1 entities, in source file src/status_display.v
+	Info (12023): Found entity 1: status_display
+Info (12021): Found 1 design units, including 1 entities, in source file src/scene_top.v
+	Info (12023): Found entity 1: scene_demo_top
+Info (12021): Found 1 design units, including 1 entities, in source file src/scene_drawer.v
+	Info (12023): Found entity 1: scene_drawer
+Info (12021): Found 1 design units, including 1 entities, in source file src/rate_div.v
+	Info (12023): Found entity 1: rate_div
+Info (12021): Found 1 design units, including 1 entities, in source file src/ps2_decoder.v
+	Info (12023): Found entity 1: ps2_decoder
+Info (12021): Found 1 design units, including 1 entities, in source file src/ps2_controller.v
+	Info (12023): Found entity 1: PS2_Controller
+Info (12021): Found 1 design units, including 1 entities, in source file src/position_gen.v
+	Info (12023): Found entity 1: position_gen
+Info (12021): Found 1 design units, including 1 entities, in source file src/player_sprite.v
+	Info (12023): Found entity 1: player_sprite
+Info (12021): Found 1 design units, including 1 entities, in source file src/pixel_mux.v
+	Info (12023): Found entity 1: pixel_mux
+Info (12021): Found 1 design units, including 1 entities, in source file src/obstacle_map.v
+	Info (12023): Found entity 1: obstacle_map
+Info (12021): Found 1 design units, including 1 entities, in source file src/obstacle_gen.v
+	Info (12023): Found entity 1: obstacle_gen
+Info (12021): Found 1 design units, including 1 entities, in source file src/graph_war_top.v
+	Info (12023): Found entity 1: graph_war_top
+Info (12021): Found 1 design units, including 1 entities, in source file src/graph_war_m1_vga.v
+	Info (12023): Found entity 1: graph_war_m1_vga
+Info (12021): Found 1 design units, including 1 entities, in source file src/game_ctrl.v
+	Info (12023): Found entity 1: game_ctrl
+Info (12021): Found 1 design units, including 1 entities, in source file src/func_eval_poly.v
+	Info (12023): Found entity 1: func_eval_poly
+Info (12021): Found 1 design units, including 1 entities, in source file src/curve_walker.v
+	Info (12023): Found entity 1: curve_walker
+Info (12021): Found 1 design units, including 1 entities, in source file src/coef_entry.v
+	Info (12023): Found entity 1: coef_entry
+Info (12021): Found 1 design units, including 1 entities, in source file src/altera_up_ps2_data_in.v
+	Info (12023): Found entity 1: Altera_UP_PS2_Data_In
+Info (12021): Found 1 design units, including 1 entities, in source file src/altera_up_ps2_command_out.v
+	Info (12023): Found entity 1: Altera_UP_PS2_Command_Out
+Info (12127): Elaborating entity "graph_war_top" for the top level hierarchy
+Warning (10230): Verilog HDL assignment warning at graph_war_top.v(116): truncated value with size 32 to match size of target (10)
+Info (12128): Elaborating entity "PS2_Controller" for hierarchy "PS2_Controller:ps2"
+Info (12128): Elaborating entity "Altera_UP_PS2_Data_In" for hierarchy "PS2_Controller:ps2|Altera_UP_PS2_Data_In:PS2_Data_In"
+Info (12128): Elaborating entity "Altera_UP_PS2_Command_Out" for hierarchy "PS2_Controller:ps2|Altera_UP_PS2_Command_Out:PS2_Command_Out"
+Info (12128): Elaborating entity "ps2_decoder" for hierarchy "ps2_decoder:decoder"
+Info (12128): Elaborating entity "game_ctrl" for hierarchy "game_ctrl:ctrl"
+Info (12128): Elaborating entity "coef_entry" for hierarchy "coef_entry:coefs"
+Info (12128): Elaborating entity "position_gen" for hierarchy "position_gen:positions"
+Warning (10230): Verilog HDL assignment warning at position_gen.v(22): truncated value with size 32 to match size of target (9)
+Warning (10230): Verilog HDL assignment warning at position_gen.v(23): truncated value with size 32 to match size of target (9)
+Warning (10230): Verilog HDL assignment warning at position_gen.v(27): truncated value with size 32 to match size of target (9)
+Warning (10230): Verilog HDL assignment warning at position_gen.v(28): truncated value with size 32 to match size of target (9)
+Info (12128): Elaborating entity "obstacle_gen" for hierarchy "obstacle_gen:obstacles"
+Warning (10230): Verilog HDL assignment warning at obstacle_gen.v(42): truncated value with size 32 to match size of target (6)
+Warning (10230): Verilog HDL assignment warning at obstacle_gen.v(43): truncated value with size 32 to match size of target (10)
+Warning (10230): Verilog HDL assignment warning at obstacle_gen.v(62): truncated value with size 32 to match size of target (8)
+Info (12128): Elaborating entity "rate_div" for hierarchy "rate_div:rate"
+Info (12128): Elaborating entity "func_eval_poly" for hierarchy "func_eval_poly:evaluator"
+Info (12128): Elaborating entity "curve_walker" for hierarchy "curve_walker:walker"
+Warning (10230): Verilog HDL assignment warning at curve_walker.v(75): truncated value with size 32 to match size of target (11)
+Warning (10230): Verilog HDL assignment warning at curve_walker.v(88): truncated value with size 32 to match size of target (11)
+Warning (10230): Verilog HDL assignment warning at curve_walker.v(98): truncated value with size 32 to match size of target (11)
+Info (12128): Elaborating entity "obstacle_map" for hierarchy "curve_walker:walker|obstacle_map:om"
+Info (12128): Elaborating entity "scene_drawer" for hierarchy "scene_drawer:scene"
+Warning (10230): Verilog HDL assignment warning at scene_drawer.v(23): truncated value with size 32 to match size of target (6)
+Warning (10230): Verilog HDL assignment warning at scene_drawer.v(24): truncated value with size 32 to match size of target (6)
+Info (10264): Verilog HDL Case Statement information at scene_drawer.v(33): all case item expressions in this case statement are onehot
+Warning (10230): Verilog HDL assignment warning at scene_drawer.v(54): truncated value with size 32 to match size of target (9)
+Warning (10230): Verilog HDL assignment warning at scene_drawer.v(55): truncated value with size 32 to match size of target (9)
+Info (12128): Elaborating entity "player_sprite" for hierarchy "scene_drawer:scene|player_sprite:icon"
+Info (12128): Elaborating entity "altsyncram" for hierarchy "scene_drawer:scene|player_sprite:icon|altsyncram:sprite_rom"
+Info (12130): Elaborated megafunction instantiation "scene_drawer:scene|player_sprite:icon|altsyncram:sprite_rom"
+Info (12133): Instantiated megafunction "scene_drawer:scene|player_sprite:icon|altsyncram:sprite_rom" with the following parameter:
+	Info (12134): Parameter "operation_mode" = "ROM"
+	Info (12134): Parameter "intended_device_family" = "Cyclone V"
+	Info (12134): Parameter "width_a" = "9"
+	Info (12134): Parameter "widthad_a" = "12"
+	Info (12134): Parameter "numwords_a" = "2376"
+	Info (12134): Parameter "outdata_reg_a" = "UNREGISTERED"
+	Info (12134): Parameter "clock_enable_input_a" = "BYPASS"
+	Info (12134): Parameter "clock_enable_output_a" = "BYPASS"
+	Info (12134): Parameter "init_file" = "player_sprites.mif"
+Info (12021): Found 1 design units, including 1 entities, in source file db/altsyncram_uq91.tdf
+	Info (12023): Found entity 1: altsyncram_uq91
+Info (12128): Elaborating entity "altsyncram_uq91" for hierarchy "scene_drawer:scene|player_sprite:icon|altsyncram:sprite_rom|altsyncram_uq91:auto_generated"
+Warning (287013): Variable or input pin "data_a" is defined but never used.
+Info (12128): Elaborating entity "title_screen" for hierarchy "title_screen:title"
+Error (10054): Verilog HDL File I/O error at title_screen.v(40): can't open Verilog Design File "title_ink.mem"
+Error (12152): Can't elaborate user hierarchy "title_screen:title"
+Info (144001): Generated suppressed messages file W:/intelFPGA/Quartus_Prime_Standard_18.1/Final_Project/output_files/graph_war_top.map.smsg
+Error: Quartus Prime Analysis & Synthesis was unsuccessful. 2 errors, 17 warnings
+	Error: Peak virtual memory: 4869 megabytes
+	Error: Processing ended: Tue Dec 01 16:00:11 2026
+	Error: Elapsed time: 00:01:03
+	Error: Total CPU time (on all processors): 00:00:26
+Error (293001): Quartus Prime Full Compilation was unsuccessful. 4 errors, 17 warnings
