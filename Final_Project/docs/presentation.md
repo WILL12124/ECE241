@@ -114,9 +114,16 @@
 ## 6. func_eval_poly（Will）
 
 **要说的话**
-> We never multiply. Forward differences let us step a cubic with three additions per column. D3 is constant, D3 is added into D2, D2 into D1, and D1 into Y. After t steps, Y is exactly the polynomial at t.
+> func_eval_poly is a server for curve_walker. When game_ctrl sends start_shot, the walker raises eval_init for one cycle, and the evaluator loads a, b and c from coef_entry. After that, every tick from rate_div, the walker raises eval_step and the evaluator moves one column. On the next cycle, in CALC, the walker reads the new y_int. Both control signals come straight from the walker's state, so the two modules always change on the same clock edge. Inside, we use forward differences: three running sums, no multiplier, and the result is exact.
 
-**细节**
+**接口**（slide 的重点）
+- 输入：`a, b, c`（`[10:0]` signed，来自 `coef_entry`，按 Enter 之后就不变）；`eval_init`、`eval_step`（来自 `curve_walker`）
+- 输出：`y_int[15:0]` signed，给 `curve_walker`，它算 `ny = y0 − y_int`
+- 谁控制节奏：`game_ctrl` 的 `start_shot` 启动 walker；`rate_div` 的 `tick` 决定每秒 400 列；evaluator 自己没有 FSM，只听 walker 的
+- 时序：`WAIT` 状态收到 `tick` → `eval_step` = 1 → 这个 edge 上 `Y` 更新 → 下一拍 `CALC` 读到新的 `y_int`
+- 为什么是组合输出：如果 `eval_step` 是寄存器输出，会晚一拍，walker 读到的是上一列的 y（bugs 表第一行）
+
+**数学细节**（slide 上只说一句，被问到再讲）
 - 为什么成立：三次多项式的三阶差分是常数
 - 初始化（`eval_init`）：`Y ← 0`，`D1 ← A + B + C`，`D2 ← 2A + 6C`，`D3 ← 6C`
 - `6C = (C<<2) + (C<<1)`，也不用乘法
@@ -137,6 +144,12 @@
 
 **要说的话**
 > The walker moves one column per tick. It asks the evaluator for the next y, converts it to a screen row, and checks every pixel: off-screen first, then wall, then target. A hit only counts on a pixel the target's sprite really covers. If the curve jumps several rows between two columns, the FILL state draws every row in between, so steep curves have no gaps.
+
+**和其他 block 的交互**（slide 下方两张卡）
+> game_ctrl starts the walker with start_shot and tells it which way to shoot. rate_div paces it at 400 columns per second, and func_eval_poly feeds it y. Inside, it asks obstacle_map whether a pixel is a wall and sprite_mask whether it hits the target. It draws through pixel_mux, and when the shot ends it sends done and result back to game_ctrl.
+- 输入来自谁：`game_ctrl` → `start`（= `start_shot`）、`dir`（= `player`）；`rate_div` → `tick`；`func_eval_poly` → `y_int`；`position_gen` → `y0`、`ty`（`x0`、`tx` 是常数 `P1X` / `P2X`，按 `dir` 选）；`obstacle_gen` → `obs[74:0]`
+- 输出给谁：`eval_init`、`eval_step` → `func_eval_poly`；`px`、`py`、`plot` → `pixel_mux` → VGA；`done`、`result[1:0]` → `game_ctrl`
+- 内部实例化：`obstacle_map`（撞墙）、`sprite_mask`（命中），都是组合逻辑，同一个 cycle 出结果
 
 **细节**
 - 接口：

@@ -1,0 +1,73 @@
+<section id="architecture" class="arch">
+<h2>High-level block diagram</h2>
+<div class="tiers">
+<div class="tier">
+<p class="lane">BOARD INPUTS</p>
+<p class="chip io">PS/2 keyboard</p>
+<p class="chip io">KEY[3:0]</p>
+<p class="chip io">SW[9:0]</p>
+<p class="chip io">CLOCK_50</p>
+</div>
+<div class="link">
+<x-shape kind="arrow-down" class="arrow-v"></x-shape>
+<p>PS2_CLK, PS2_DAT · KEY · SW</p>
+</div>
+<div class="tier">
+<p class="lane">INPUT LOGIC</p>
+<p class="chip ip">PS2_Controller (IP)</p>
+<x-connector style="width:40px; color:var(--ink); border-width:3px"></x-connector>
+<p class="chip">ps2_decoder</p>
+<x-connector style="width:40px; color:var(--ink); border-width:3px"></x-connector>
+<p class="chip">coef_entry</p>
+<p class="chip">KEY sync + edge detect</p>
+</div>
+<div class="link">
+<x-shape kind="arrow-down" class="arrow-v"></x-shape>
+<p>a, b, c · fire</p>
+</div>
+<div class="tier">
+<p class="lane">CONTROL</p>
+<p class="chip ctl">game_ctrl FSM</p>
+<p class="chip">position_gen</p>
+<p class="chip">obstacle_gen</p>
+<p class="chip">rate_div</p>
+</div>
+<div class="link">
+<x-shape kind="arrow-down" class="arrow-v"></x-shape>
+<p>start pulses · positions · map</p>
+<div class="gap"></div>
+</div>
+<div class="tier">
+<p class="lane">DRAWING</p>
+<p class="chip">func_eval_poly</p>
+<x-connector style="width:40px; color:var(--ink); border-width:3px" head="both"></x-connector>
+<p class="chip">curve_walker</p>
+<p class="chip">scene_drawer</p>
+<p class="chip" style="font-size:20px">title_screen · turn_label · win_screen</p>
+</div>
+<div class="link">
+<x-shape kind="arrow-down" class="arrow-v"></x-shape>
+<p>x, y, colour, plot</p>
+</div>
+<div class="tier">
+<p class="lane">OUTPUTS</p>
+<p class="chip">pixel_mux</p>
+<x-connector style="width:40px; color:var(--ink); border-width:3px"></x-connector>
+<p class="chip ip">vga_adapter (IP)</p>
+<x-connector style="width:40px; color:var(--ink); border-width:3px"></x-connector>
+<p class="chip io">VGA monitor</p>
+<p class="chip">status_display</p>
+<x-connector style="width:40px; color:var(--ink); border-width:3px"></x-connector>
+<p class="chip io">HEX5–0, LEDR</p>
+</div>
+</div>
+<div class="legend">
+<p class="swatch" style="background:var(--ink); color:var(--paper)">board pin</p>
+<p class="swatch" style="background:var(--card); border:3px solid var(--ink)">our module</p>
+<p class="swatch" style="background:var(--paper2); border:3px dashed var(--muted)">course IP (black box)</p>
+<p class="swatch" style="background:var(--cyan); border:3px solid var(--ink)">main FSM</p>
+</div>
+<p class="pgnum"></p>
+<img src="../images/6cb57b0d4332b0e478cb77f2aebe7da0.webp" alt="Screenshot 2026-12-01 at 8.14.47 PM.png" id="5b60c7fb" data-crop="1 100% 50%" style="position:absolute; top:calc(50% + 73.27px); left:128px; width:1531.59px; height:805.45px; transform:translateY(-50%)">
+<aside>Speaker: Tony. Read it top to bottom; game_ctrl decides which module draws.</aside>
+</section>

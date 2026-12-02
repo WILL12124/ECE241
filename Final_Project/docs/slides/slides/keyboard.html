@@ -1,0 +1,35 @@
+<section id="keyboard" data-flat style="background:#f6f3e9">
+  <h2 id="b31835bd" style="position:absolute; top:128px; left:128px; width:1664px; font-family:'Space Grotesk', Arial, sans-serif; font-size:64px; font-weight:700; line-height:1.1; color:#0b132b">Keyboard path: PS/2 to coefficients</h2>
+  <p id="e2-kpqbjo" style="position:absolute; right:128px; bottom:64px; width:120px; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:right; color:#4a5568">5</p>
+  <p id="5b144804" style="position:absolute; top:303.02px; left:153px; width:101px; font-family:'JetBrains Mono', monospace; font-size:24px; line-height:1.3; text-align:center; color:#1f6f6d">PS2_CLK<br>PS2_DAT</p>
+  <x-connector x1="151" y1="381.02" x2="255" y2="381.02" id="c1e02d2d" style="color:#0b132b; border-width:3px"></x-connector>
+  <div id="86ecc18d" style="position:absolute; top:286.02px; left:278px; width:270px; height:119px; display:flex; flex-direction:column; gap:4px; align-items:center; padding:18px 16px; background:#ece7d6; border:3px dashed #4a5568; border-radius:14px">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:28px; font-weight:700; line-height:1.4; text-align:center; color:#0b132b">PS2_Controller</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; color:#4a5568">course IP</p>
+  </div>
+  <p id="9895cd96" style="position:absolute; top:303.02px; left:553px; width:260px; font-family:'JetBrains Mono', monospace; font-size:24px; line-height:1.3; text-align:center; color:#1f6f6d">received_data[7:0]<br>received_data_en</p>
+  <x-connector x1="571" y1="381.02" x2="795" y2="381.02" id="f25e1783" style="color:#0b132b; border-width:3px"></x-connector>
+  <div id="2b1b11d9" style="position:absolute; top:286.02px; left:818px; width:270px; height:119px; display:flex; flex-direction:column; gap:4px; align-items:center; padding:18px 16px; background:#fbfaf5; border:3px solid #0b132b; border-radius:14px">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:28px; font-weight:700; line-height:1.4; text-align:center; color:#0b132b">ps2_decoder</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; color:#4a5568">filters releases</p>
+  </div>
+  <p id="3a9f1024" style="position:absolute; top:303.02px; left:1094px; width:188px; font-family:'JetBrains Mono', monospace; font-size:24px; line-height:1.3; text-align:center; color:#1f6f6d">key_code[7:0]<br>key_ev</p>
+  <x-connector x1="1111" y1="381.02" x2="1265" y2="381.02" id="d4aeaa80" style="color:#0b132b; border-width:3px"></x-connector>
+  <div id="63667a0b" style="position:absolute; top:286.02px; left:1288px; width:270px; height:119px; display:flex; flex-direction:column; gap:4px; align-items:center; padding:18px 16px; background:#fbfaf5; border:3px solid #0b132b; border-radius:14px">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:28px; font-weight:700; line-height:1.4; text-align:center; color:#0b132b">coef_entry</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; color:#4a5568">stores a, b, c</p>
+  </div>
+  <p id="20d60cf9" style="position:absolute; top:303.02px; left:1625px; width:101px; font-family:'JetBrains Mono', monospace; font-size:24px; line-height:1.3; text-align:center; color:#1f6f6d">a, b, c<br>fire</p>
+  <x-connector x1="1583" y1="381.02" x2="1767" y2="381.02" id="b912f9fe" style="color:#0b132b; border-width:3px"></x-connector>
+  <div id="2f00f0f3" style="position:absolute; top:549.26px; left:127.99px; width:816px; height:190px; display:flex; flex-direction:column; gap:12px; padding:28px 32px; background:#fbfaf5; border:2px solid #c9c3ae; border-radius:16px">
+    <h3 style="flex:0 0 auto; font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.2; color:#0b132b">ps2_decoder</h3>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; color:#4a5568">Ignores release codes (F0) and auto-repeat.</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; color:#4a5568">One key_ev pulse per key press.</p>
+  </div>
+  <div id="9b161094" style="position:absolute; top:calc(50% + 104.24px); right:128px; width:816px; height:190px; display:flex; flex-direction:column; gap:12px; padding:28px 32px; background:#fbfaf5; border:2px solid #c9c3ae; border-radius:16px; transform:translateY(-50%)">
+    <h3 style="flex:0 0 auto; font-family:'Space Grotesk', Arial, sans-serif; font-size:32px; font-weight:700; line-height:1.2; color:#0b132b">coef_entry</h3>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; color:#4a5568">Digits build a, b, c; − sign, Tab next, Backspace clear.</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; color:#4a5568">Enter fires. Debug mode: switches + KEYs.</p>
+  </div>
+  <aside>Speaker: Tony. Our logic around the PS2_Controller IP: one byte plus a valid strobe in, coefficients and fire out.</aside>
+</section>

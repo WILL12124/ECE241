@@ -1,0 +1,26 @@
+<section id="verify">
+<h2>How we verified it</h2>
+<div style="display:flex; gap:40px">
+<div style="flex:1; display:flex; flex-direction:column; gap:28px">
+<table class="plain-table" style="transform:translate(0, 80px)">
+<tr class="head"><th style="width:38%">Testbench</th><th>What it checks</th></tr>
+<tr><td>func_eval_poly</td><td>ckecked step sequences with negative a, b, cubic c</td></tr>
+<tr><td>curve_walker</td><td>wall stop, pixel-accurate hit, no gaps</td></tr>
+<tr><td>obstacle_map</td><td>whole screen vs. reference, cut circles</td></tr>
+<tr><td>obstacle_gen</td><td>random maps, all legal</td></tr>
+<tr><td>game_ctrl</td><td>turns, scoring, win after 3, restart</td></tr>
+<tr><td>title / win_screen</td><td>307,200 writes, region colours</td></tr>
+<tr><td>graph_war_top</td><td>full game: keyboard and debug mode</td></tr>
+</table>
+<p class="note" style="transform:translate(0, 80px)">Self-checking testbenches: each prints PASS or FAIL.</p>
+</div>
+<div style="width:640px; display:flex; flex-direction:column; gap:12px">
+<img class="wave" style="height:226px" src="../images/d09cef22386fb2d43562f95982bf9668.png" alt="ModelSim waveform of curve_walker: plot pulses once per tick until done rises and result becomes 01 (wall)">
+<p class="cap">curve_walker: a straight shot stops at a wall, result = 01</p>
+<img class="wave" style="height:309px" src="../images/d87a87adeb477c1a0a5d743d54eb3647.png" alt="ModelSim waveform of ps2_decoder: incoming bytes with F0 break codes, and one key_ev pulse per key press">
+<p class="cap">ps2_decoder: one key_ev per press, F0 releases ignored</p>
+</div>
+</div>
+<p class="pgnum"></p>
+<aside>Speaker: Tony. One testbench per module, then one for the whole game.</aside>
+</section>

@@ -1,0 +1,24 @@
+<section id="status">
+<h2>status_display: HEX and LEDs</h2>
+<div style="display:flex; gap:64px; align-items:flex-start">
+<div class="hex-row">
+<div class="hex"><p class="digit" style="transform:translate(-7px, 158px)">1</p><p class="pin" style="transform:translate(-7px, 158px)">HEX5</p><p class="lab" style="transform:translate(-7px, 158px)">P1 score</p></div>
+<div class="hex"><p class="digit" style="transform:translate(-7px, 158px)">0</p><p class="pin" style="transform:translate(-7px, 158px)">HEX4</p><p class="lab" style="transform:translate(-7px, 158px)">P2 score</p></div>
+<div class="hex"><p class="digit" style="transform:translate(-7px, 158px)">−</p><p class="pin" style="transform:translate(-7px, 158px)">HEX3</p><p class="lab" style="transform:translate(-7px, 158px)">sign</p></div>
+<div class="hex"><p class="digit" style="transform:translate(-7px, 158px)">2</p><p class="pin" style="transform:translate(-7px, 158px)">HEX2</p><p class="lab" style="transform:translate(-7px, 158px)">hundreds</p></div>
+<div class="hex"><p class="digit" style="transform:translate(-7px, 158px)">5</p><p class="pin" style="transform:translate(-7px, 158px)">HEX1</p><p class="lab" style="transform:translate(-7px, 158px)">tens</p></div>
+<div class="hex"><p class="digit" style="transform:translate(-7px, 158px)">0</p><p class="pin" style="transform:translate(-7px, 158px)">HEX0</p><p class="lab" style="transform:translate(-7px, 158px)">ones</p></div>
+</div>
+<table class="plain-table" style="width:620px;transform:translate(-7px, 158px)">
+<tr class="head"><th style="width:32%">LED</th><th>Meaning</th></tr>
+<tr><td>LEDR9</td><td>P1’s turn</td></tr>
+<tr><td>LEDR8</td><td>P2’s turn</td></tr>
+<tr><td>LEDR7</td><td>hit (during the 1 s pause)</td></tr>
+<tr><td>LEDR2–0</td><td>editing c / b / a</td></tr>
+<tr><td>all</td><td>blink at game over</td></tr>
+</table>
+</div>
+<p class="lede" style="transform:translate(0, 205px)">Binary to decimal digits with double dabble.</p>
+<p class="pgnum"></p>
+<aside>Speaker: Tony. Example: P1 leads 1–0 and is typing −250.</aside>
+</section>

@@ -1,0 +1,56 @@
+<section id="gamectrl" class="detail">
+<h2>game_ctrl: the turn FSM</h2>
+<!-- row1 y20: TITLE 0, NEW_ROUND 455, DRAW 910, LABEL 1364 ; row2 y240: INPUT 1364 ; row3 y460: OVER 0, SHOW 910, SHOOT 1364 ; all 300x110 -->
+<div style="box-sizing:border-box; position:relative; width:1664px; height:580px; display:block; align-self:stretch; margin:0" class="diag">
+    <x-connector x1="150" y1="460" x2="150" y2="185" head="none" style="border-width:3px; margin:0" class="alt"></x-connector>
+  </div>
+<p class="pgnum"></p>
+<div id="ae6390f9" style="box-sizing:border-box; position:absolute; top:290.84px; left:128px; width:300px; height:110px; display:flex; flex-direction:column; gap:2px; align-items:center; justify-content:center; padding:10px 14px; background:#fbfaf5; border:3px solid #0b132b; border-radius:14px; margin:0" class="node">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:26px; font-weight:700; line-height:1.4; text-align:center; margin:0" class="n">TITLE ×3</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; margin:0" class="a">Enter to start</p>
+  </div>
+<div id="eed8d140" style="box-sizing:border-box; position:absolute; top:290.84px; left:583px; width:300px; height:110px; display:flex; flex-direction:column; gap:2px; align-items:center; justify-content:center; padding:10px 14px; background:#fbfaf5; border:3px solid #0b132b; border-radius:14px; margin:0" class="node">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:26px; font-weight:700; line-height:1.4; text-align:center; margin:0" class="n">NEW_ROUND</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; margin:0" class="a">pos_load: new map</p>
+  </div>
+<div id="83a71717" style="box-sizing:border-box; position:absolute; top:290.84px; left:1038px; width:300px; height:110px; display:flex; flex-direction:column; gap:2px; align-items:center; justify-content:center; padding:10px 14px; background:#fbfaf5; border:3px solid #0b132b; border-radius:14px; margin:0" class="node">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:26px; font-weight:700; line-height:1.4; text-align:center; margin:0" class="n">DRAW ×2</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; margin:0" class="a">scene_drawer</p>
+  </div>
+<div id="146ecba2" style="box-sizing:border-box; position:absolute; top:290.84px; right:128px; width:300px; height:110px; display:flex; flex-direction:column; gap:2px; align-items:center; justify-content:center; padding:10px 14px; background:#fbfaf5; border:3px solid #0b132b; border-radius:14px; margin:0" class="node">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:26px; font-weight:700; line-height:1.4; text-align:center; margin:0" class="n">LABEL ×2</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; margin:0" class="a">whose turn</p>
+  </div>
+<div id="fa455562" style="box-sizing:border-box; position:absolute; top:510.84px; left:1492px; width:300px; height:110px; display:flex; flex-direction:column; gap:2px; align-items:center; justify-content:center; padding:10px 14px; background:#5bc0be; border:3px solid #0b132b; border-radius:14px; margin:0" class="node hot">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:26px; font-weight:700; line-height:1.4; text-align:center; margin:0" class="n">INPUT</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; margin:0" class="a">type a, b, c, fire</p>
+  </div>
+<div id="e8010961" style="box-sizing:border-box; position:absolute; top:730.84px; left:1492px; width:300px; height:110px; display:flex; flex-direction:column; gap:2px; align-items:center; justify-content:center; padding:10px 14px; background:#fbfaf5; border:3px solid #0b132b; border-radius:14px; margin:0" class="node">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:26px; font-weight:700; line-height:1.4; text-align:center; margin:0" class="n">SHOOT ×2</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; margin:0" class="a">walker until done</p>
+  </div>
+<div id="348b52fd" style="box-sizing:border-box; position:absolute; top:730.84px; left:1038px; width:300px; height:110px; display:flex; flex-direction:column; gap:2px; align-items:center; justify-content:center; padding:10px 14px; background:#5bc0be; border:3px solid #0b132b; border-radius:14px; margin:0" class="node hot">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:26px; font-weight:700; line-height:1.4; text-align:center; margin:0" class="n">SHOW</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; margin:0" class="a">score, pause 1 s</p>
+  </div>
+<div id="635f1794" style="box-sizing:border-box; position:absolute; top:730.84px; left:128px; width:300px; height:110px; display:flex; flex-direction:column; gap:2px; align-items:center; justify-content:center; padding:10px 14px; background:#0b132b; border:3px solid #0b132b; border-radius:14px; margin:0" class="node end">
+    <p style="flex:0 0 auto; font-family:'JetBrains Mono', monospace; font-size:26px; font-weight:700; line-height:1.4; text-align:center; margin:0" class="n">OVER ×3</p>
+    <p style="flex:0 0 auto; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; text-align:center; margin:0" class="a">Enter: restart</p>
+  </div>
+<x-connector x1="428" y1="345.84" x2="583" y2="345.84" id="faadd10a" style="color:#0b132b; border-width:3px"></x-connector>
+<x-connector x1="883" y1="345.84" x2="1038" y2="345.84" id="71a2e0a7" style="color:#0b132b; border-width:3px"></x-connector>
+<x-connector x1="1338" y1="345.84" x2="1492" y2="345.84" id="b34546ed" style="color:#0b132b; border-width:3px"></x-connector>
+<x-connector x1="1642" y1="400.84" x2="1642" y2="510.84" id="5eeb2066" style="color:#0b132b; border-width:3px"></x-connector>
+<x-connector x1="1642" y1="620.84" x2="1642" y2="730.84" id="04290cf9" style="color:#0b132b; border-width:3px"></x-connector>
+<x-connector x1="1492" y1="785.84" x2="1338" y2="785.84" id="8cff6f93" style="color:#0b132b; border-width:3px"></x-connector>
+<x-connector x1="1038" y1="785.84" x2="428" y2="785.84" id="dd76a4cc" style="border-width:3px; margin:0" class="alt"></x-connector>
+<x-connector x1="1238" y1="730.84" x2="1238" y2="455.84" head="none" id="2e58647a" style="border-width:3px; margin:0" class="alt"></x-connector>
+<x-connector x1="1238" y1="455.84" x2="1542" y2="400.84" route="hv" id="a0fbf5b0" style="border-width:3px; margin:0" class="alt"></x-connector>
+<x-connector x1="1088" y1="730.84" x2="1088" y2="570.84" head="none" id="a5b6007b" style="border-width:3px; margin:0" class="alt"></x-connector>
+<x-connector x1="1088" y1="570.84" x2="733" y2="400.84" route="hv" id="d513d4c5" style="border-width:3px; margin:0" class="alt"></x-connector>
+<x-connector x1="278" y1="455.84" x2="658" y2="400.84" route="hv" id="c850f294" style="border-width:3px; margin:0" class="alt"></x-connector>
+<p id="a68f3b33" style="box-sizing:border-box; position:absolute; top:411.84px; left:1258px; width:240px; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; margin:0" class="lbl">miss: swap player</p>
+<p id="cf8ecd25" style="box-sizing:border-box; position:absolute; top:580.84px; left:748px; width:330px; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; margin:0" class="lbl">hit: swap, new round</p>
+<p id="72f1edff" style="box-sizing:border-box; position:absolute; top:740.84px; left:568px; width:300px; font-family:Inter, Arial, sans-serif; font-size:24px; line-height:1.4; margin:0" class="lbl">3rd hit: win</p>
+<aside>Speaker: Will. 15 states; ×N means a group of states. Follow one turn: LABEL, INPUT, SHOOT, SHOW, then miss or hit.</aside>
+</section>

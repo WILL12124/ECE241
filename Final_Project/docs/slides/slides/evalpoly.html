@@ -1,0 +1,39 @@
+<section id="evalpoly" class="detail">
+<h2>func_eval_poly: serving y to the walker</h2>
+<p class="lede">curve_walker asks for one y per column; func_eval_poly answers on the next clock edge.</p>
+<!-- game_ctrl 1100,0,260,80  rate_div 1404,0,260,80 ; coef_entry 0,170,300,110  func_eval_poly 560,170,360,110  curve_walker 1250,170,360,110 -->
+<div class="diag" style="height:300px">
+<div class="node" style="left:1100px; top:0px; width:260px; height:80px"><p class="n">game_ctrl</p></div>
+<div class="node" style="left:1404px; top:0px; width:260px; height:80px"><p class="n">rate_div</p></div>
+<div class="node" style="left:0px; top:170px; width:300px; height:110px"><p class="n">coef_entry</p><p class="a">from keyboard</p></div>
+<div class="node hot" style="left:560px; top:170px; width:360px; height:110px"><p class="n">func_eval_poly</p><p class="a">3 adders inside</p></div>
+<div class="node" style="left:1250px; top:170px; width:360px; height:110px"><p class="n">curve_walker</p><p class="a">one column per tick</p></div>
+<x-connector x1="300" y1="225" x2="560" y2="225"></x-connector>
+<x-connector x1="1250" y1="200" x2="920" y2="200"></x-connector>
+<x-connector x1="920" y1="250" x2="1250" y2="250"></x-connector>
+<x-connector x1="1300" y1="80" x2="1300" y2="170"></x-connector>
+<x-connector x1="1534" y1="80" x2="1534" y2="170"></x-connector>
+<p class="lbl sig" style="left:312px; top:235px; width:240px">a, b, c<br>[10:0] signed</p>
+<p class="lbl sig" style="left:940px; top:120px; width:290px">eval_init<br>eval_step</p>
+<p class="lbl sig" style="left:940px; top:260px; width:290px">y_int[15:0]</p>
+<p class="lbl sig" style="left:1312px; top:105px; width:144px">start_shot</p>
+<p class="lbl sig" style="left:1546px; top:105px; width:110px">tick</p>
+</div>
+<div class="cards tight">
+<div class="card">
+<h3>Connection</h3>
+<p class="code">INIT → eval_init: load a, b, c</p>
+<p class="code">tick → eval_step: next column</p>
+<p class="code">CALC → read new y_int</p>
+<p class="body">Driven by the walker's state: same clock edge, no lag.</p>
+</div>
+<div class="card">
+<h3>Math: forward differences</h3>
+<p class="code">eval_init: D1 = A+B+C, D2 = 2A+6C, D3 = 6C</p>
+<p class="code">eval_step: Y += D1, D1 += D2, D2 += D3</p>
+<p class="body">A cubic's 3rd difference is constant, so adding gives the exact y. 6C = 4C + 2C with shifts.</p>
+</div>
+</div>
+<p class="pgnum"></p>
+<aside>Speaker: Will. Focus on who drives each signal and when y_int is ready; then one sentence on why adding is enough.</aside>
+</section>

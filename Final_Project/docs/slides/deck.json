@@ -1,0 +1,64 @@
+{
+  "v": 5,
+  "attachments": {},
+  "cover": "cover",
+  "createdOnFiles": {
+    "at": "2026-12-01T16:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "faces": {
+    "inter": {
+      "family": "Inter",
+      "href": "https://fonts.googleapis.com/css2?family=Inter:wght@400;600&display=swap"
+    },
+    "jetbrains-mono": {
+      "family": "JetBrains Mono",
+      "href": "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap"
+    },
+    "space-grotesk": {
+      "family": "Space Grotesk",
+      "href": "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500..700&display=swap"
+    }
+  },
+  "format": {
+    "shared": [
+      "project/deck.css"
+    ],
+    "v": 1
+  },
+  "lists": "css",
+  "order": [
+    "cover",
+    "overview",
+    "architecture",
+    "gamectrl",
+    "keyboard",
+    "evalpoly",
+    "walker",
+    "random",
+    "drawing",
+    "status",
+    "pictures",
+    "verify",
+    "bugs",
+    "future",
+    "team",
+    "254beee7"
+  ],
+  "sections": {
+    "s1": {
+      "description": "What Graph War is and how the whole system fits together.",
+      "start": "cover"
+    },
+    "s2": {
+      "description": "Each sub-component in detail.",
+      "start": "gamectrl"
+    },
+    "s3": {
+      "description": "Results, verification, lessons and who built what.",
+      "start": "pictures"
+    }
+  },
+  "title": "Graph War — ECE241 Final Project"
+}
